@@ -64,6 +64,21 @@
 - CI：类型检查 + 测试 + 构建；GitHub Pages 自动部署
 - 文档：README、ROADMAP、COMPATIBILITY、Hardware、Glossary、CONTEXT 与 ADR-0001 ～ 0004
 
+### Fixed 修复
+
+- APU 扫频：补上影子频率副本、trigger 时的溢出检查（shift = 0 不计算）、period = 0 按 8 重装、
+  写回新频率后的二次计算；`dmg_sound` 的 `04-sweep` 与 `06-overflow on trigger` 通过
+- APU 寄存器读取掩码补上 0xFF15 / 0xFF1F / 0xFF27–0xFF2F，`01-registers` 通过
+- APU 断电：清 DAC 与声道内部状态、保留长度计数器、断电时长度寄存器仍可写，
+  `08-len ctr during power` 通过
+- APU 长度：`NRx4` 长度使能 0→1 且帧序列器处于偶数步时补一次长度时钟
+- APU wave RAM：CH3 播放时读回 0xFF、写入忽略（DMG 行为）
+
+### Changed 变更
+
+- 新增 `dmg_sound` 单测回归（5 项通过）；其余用例依赖 DIV 相位与逐周期 wave RAM 时序，记入已知差异
+- 测试 ROM 与 [retrio/gb-test-roms](https://github.com/retrio/gb-test-roms) 逐字节一致（`dmg_sound` 主 ROM md5 已核对）
+
 ### 决策
 
 - 范围：只做 DMG，CGB 不做（ADR-0001）

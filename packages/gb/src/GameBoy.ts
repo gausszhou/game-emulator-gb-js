@@ -7,9 +7,15 @@ import { Timer } from "./device/Timer";
 import { APU } from "./processor/APU";
 import { CPU } from "./processor/CPU";
 import { PPU } from "./processor/PPU";
+import type { Model } from "./model";
 
 /** 一帧的 T-cycle 总数：154 行 × 456 dot。 */
 export const CYCLES_PER_FRAME = 70224;
+
+export interface GameBoyOptions {
+  /** 硬件机型，默认 DMG。CGB 机型才能运行 0xC0 卡带。 */
+  model?: Model;
+}
 
 /**
  * Game Boy 顶层编排：驱动 CPU 与周边芯片同步运行。
@@ -27,15 +33,20 @@ export class GameBoy {
 
   cartridge: Cartridge | null = null;
   mbc: MBC | null = null;
+  /** 硬件机型。 */
+  readonly model: Model;
   /** 自上一帧以来累计的 T-cycle，用于固定步长推进。 */
   cycles = 0;
 
-  constructor() {
+  constructor(options: GameBoyOptions = {}) {
+    this.model = options.model ?? "dmg";
     this.ppu = new PPU();
+    this.ppu.cgb = this.model === "cgb";
     this.apu = new APU();
     this.timer = new Timer();
     this.joypad = new Joypad();
     this.bus = new Bus(this.ppu, this.apu, this.timer, this.joypad);
+    this.bus.model = this.model;
     this.cpu = new CPU(this.bus);
     this.bus.connectCPU(this.cpu);
 
@@ -50,12 +61,12 @@ export class GameBoy {
   /**
    * 装载卡带并复位机器。
    *
-   * CGB 专用卡带（标志 0xC0）直接拒绝：本项目只做 DMG（ADR-0001）。
+   * DMG 机型拒绝 0xC0 卡带；CGB 机型按 header 决定进入 CGB 模式还是兼容模式（ADR-0005）。
    */
   loadROM(data: Uint8Array): void {
     const cartridge = new Cartridge(data);
-    if (cartridge.isColorOnly) {
-      throw new Error("这是 CGB 专用卡带（标志 0xC0），本项目只支持 DMG");
+    if (cartridge.isColorOnly && this.model === "dmg") {
+      throw new Error('这是 CGB 专用卡带（标志 0xC0），DMG 机型无法运行；请用 model: "cgb"');
     }
 
     this.cartridge = cartridge;
@@ -65,7 +76,7 @@ export class GameBoy {
   }
 
   /**
-   * 装载用户自备的 256 字节启动 ROM。
+   * 装载用户自备的启动 ROM：DMG 为 256 字节，CGB 为 0x900 字节。
    *
    * 默认不加载：跳过时 CPU 直接置为 boot 结束态（ADR-0003）。
    */
@@ -81,6 +92,8 @@ export class GameBoy {
     this.timer.reset();
     this.joypad.reset();
     this.bus.reset();
+    this.bus.cgbMode = this.model === "cgb" && (this.cartridge?.isColorOnly ?? false);
+    this.ppu.cgbMode = this.bus.cgbMode;
     this.cycles = 0;
   }
 
@@ -120,6 +133,16 @@ export class GameBoy {
 
   get frameBuffer(): Uint8Array {
     return this.ppu.frameBuffer;
+  }
+
+  /** CGB 模式的 BGR555 颜色缓冲；DMG 模式下内容无意义。 */
+  get rgbBuffer(): Uint16Array {
+    return this.ppu.rgbBuffer;
+  }
+
+  /** 当前卡带是否以 CGB 模式运行。 */
+  get cgbMode(): boolean {
+    return this.bus.cgbMode;
   }
 
   /**

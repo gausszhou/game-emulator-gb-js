@@ -31,9 +31,27 @@ const LCDC_BG_ENABLE = 0x01;
  * 三层合成顺序：背景 → 窗口（覆盖背景）→ 精灵（色 0 透明，按 X 排序）。
  */
 export class PPU {
-  readonly vram = new Uint8Array(0x2000);
+  /** 两个 8 KB VRAM bank 连续存放：bank0 = 0x0000–0x1FFF，bank1 = 0x2000–0x3FFF。 */
+  readonly vram = new Uint8Array(0x4000);
   readonly oam = new Uint8Array(0xa0);
   readonly frameBuffer = new Uint8Array(SCREEN_WIDTH * SCREEN_HEIGHT);
+  /** CGB 模式下有效：每像素 BGR555。 */
+  readonly rgbBuffer = new Uint16Array(SCREEN_WIDTH * SCREEN_HEIGHT);
+
+  /** 硬件是否为 CGB（由 GameBoy 设置）。 */
+  cgb = false;
+  /** 当前是否以 CGB 模式渲染（0xC0 卡带）。 */
+  cgbMode = false;
+  /** VBK（0xFF4F）选择的 VRAM bank。 */
+  vramBank = 0;
+  /** 8 组 BG / OBJ 调色板，每组 4 个 BGR555，按字节小端存放。 */
+  readonly bgPalettes = new Uint8Array(64);
+  readonly objPalettes = new Uint8Array(64);
+  /** BCPS / OCPS：低 6 位索引，bit7 自动递增。 */
+  bcps = 0;
+  ocps = 0;
+  /** OPRI（0xFF6C）：0 = CGB 优先级（OAM 顺序），1 = DMG 优先级（X 坐标）。 */
+  opri = 0;
 
   /** LCDC（0xFF40）。 */
   lcdc = 0x91;
@@ -74,6 +92,18 @@ export class PPU {
     this.vram.fill(0);
     this.oam.fill(0);
     this.frameBuffer.fill(0);
+    this.rgbBuffer.fill(0);
+    this.vramBank = 0;
+    this.bcps = 0;
+    this.ocps = 0;
+    this.opri = 0;
+    // 跳过启动 ROM 时的后置状态：调色板全白（0x7FFF），与 CGB boot ROM 的初始画面一致
+    for (let index = 0; index < 64; index += 2) {
+      this.bgPalettes[index] = 0xff;
+      this.bgPalettes[index + 1] = 0x7f;
+      this.objPalettes[index] = 0xff;
+      this.objPalettes[index + 1] = 0x7f;
+    }
     this.lcdc = 0x91;
     this.stat = 0x85;
     this.scy = 0;
@@ -109,6 +139,30 @@ export class PPU {
 
   clearFrameFlag(): void {
     this.frameReady = false;
+  }
+
+  // ---------------------------------------------------------------- CGB 访问
+
+  /** 按当前 VBK 读 VRAM；offset 相对 0x8000。 */
+  readVram(offset: number): number {
+    const bank = this.cgbMode ? this.vramBank : 0;
+    return this.vram[bank * 0x2000 + offset] ?? 0xff;
+  }
+
+  writeVram(offset: number, value: number): void {
+    const bank = this.cgbMode ? this.vramBank : 0;
+    this.vram[bank * 0x2000 + offset] = value;
+  }
+
+  readVramBank(): number {
+    if (!this.cgb) return 0xff;
+    if (!this.cgbMode) return 0xfe;
+    return 0xfe | this.vramBank;
+  }
+
+  writeVramBank(value: number): void {
+    if (!this.cgbMode) return;
+    this.vramBank = value & 0x01;
   }
 
   step(cycles: number): void {
@@ -280,6 +334,31 @@ export class PPU {
     }
   }
 
+  // ---------------------------------------------------------------- 调色板
+
+  private readPaletteByte(palettes: Uint8Array, bg: boolean): number {
+    if (!this.cgbMode) return 0xff;
+    const register = bg ? this.bcps : this.ocps;
+    const value = palettes[register & 0x3f];
+    if ((register & 0x80) !== 0) {
+      const next = (register + 1) & 0x3f;
+      if (bg) this.bcps = 0x80 | next;
+      else this.ocps = 0x80 | next;
+    }
+    return value;
+  }
+
+  private writePaletteByte(palettes: Uint8Array, value: number, bg: boolean): void {
+    if (!this.cgbMode) return;
+    const register = bg ? this.bcps : this.ocps;
+    palettes[register & 0x3f] = value;
+    if ((register & 0x80) !== 0) {
+      const next = (register + 1) & 0x3f;
+      if (bg) this.bcps = 0x80 | next;
+      else this.ocps = 0x80 | next;
+    }
+  }
+
   // ---------------------------------------------------------------- 寄存器
 
   readRegister(address: number): number {
@@ -306,6 +385,18 @@ export class PPU {
         return this.wy;
       case 0xff4b:
         return this.wx;
+      case 0xff4f:
+        return this.readVramBank();
+      case 0xff68:
+        return this.cgbMode ? 0x40 | this.bcps : 0xff;
+      case 0xff69:
+        return this.readPaletteByte(this.bgPalettes, true);
+      case 0xff6a:
+        return this.cgbMode ? 0x40 | this.ocps : 0xff;
+      case 0xff6b:
+        return this.readPaletteByte(this.objPalettes, false);
+      case 0xff6c:
+        return this.cgbMode ? 0xfe | this.opri : 0xff;
       default:
         return 0xff;
     }
@@ -359,6 +450,24 @@ export class PPU {
         break;
       case 0xff4b:
         this.wx = value;
+        break;
+      case 0xff4f:
+        this.writeVramBank(value);
+        break;
+      case 0xff68:
+        if (this.cgbMode) this.bcps = value & 0xbf;
+        break;
+      case 0xff69:
+        this.writePaletteByte(this.bgPalettes, value, true);
+        break;
+      case 0xff6a:
+        if (this.cgbMode) this.ocps = value & 0xbf;
+        break;
+      case 0xff6b:
+        this.writePaletteByte(this.objPalettes, value, false);
+        break;
+      case 0xff6c:
+        if (this.cgbMode) this.opri = value & 0x01;
         break;
       default:
         break;

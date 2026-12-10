@@ -1,6 +1,7 @@
 import type { Cartridge } from "./device/Cartridge";
 import type { Joypad } from "./device/Joypad";
 import type { MBC } from "./device/MBC";
+import type { Model } from "./model";
 import type { Timer } from "./device/Timer";
 import type { APU } from "./processor/APU";
 import type { CPU } from "./processor/CPU";
@@ -35,8 +36,38 @@ export class Bus {
   readonly timer: Timer;
   readonly joypad: Joypad;
 
-  readonly wram = new Uint8Array(0x2000);
+  /** 8 个 4 KB bank：CGB 用满，DMG 只用前两个。 */
+  readonly wram = new Uint8Array(0x8000);
   readonly hram = new Uint8Array(0x7f);
+
+  /** 硬件机型，由 GameBoy 在构造时设置。 */
+  model: Model = "dmg";
+  /** 当前卡带是否以 CGB 模式运行（0xC0 卡带 + CGB 机型）。 */
+  cgbMode = false;
+
+  /** CGB 的 WRAM bank（1–7）；写 0 会映射为 1。 */
+  svbk = 1;
+  /** KEY0（0xFF4C）：bit7 = DMG 兼容模式。 */
+  key0 = 0;
+  /** KEY1（0xFF4D）bit0：切换双速的预备位。 */
+  key1 = 0;
+  /** KEY1 bit7：当前是否处于双速模式。 */
+  doubleSpeed = false;
+  /** HDMA 源地址（0xFF51 / 0xFF52）。 */
+  hdmaSource = 0;
+  /** HDMA 目标地址（0xFF53 / 0xFF54）。 */
+  hdmaDest = 0;
+  /** HDMA 剩余块数（0xFF55），1 块 = 16 字节。 */
+  hdmaLength = 0x800;
+  hdmaActive = false;
+  /** PCM12 / PCM34：声道采样快照，C0 先置 0。 */
+  pcm12 = 0;
+  pcm34 = 0;
+  /** FF72–FF75 未文档化寄存器。 */
+  private io72 = 0;
+  private io73 = 0;
+  private io74 = 0;
+  private io75 = 0;
 
   cartridge: Cartridge | null = null;
   mbc: MBC | null = null;
@@ -76,11 +107,14 @@ export class Bus {
   loadCartridge(cartridge: Cartridge, mbc: MBC): void {
     this.cartridge = cartridge;
     this.mbc = mbc;
+    this.cgbMode = this.model === "cgb" && cartridge.isColorOnly;
+    this.ppu.cgbMode = this.cgbMode;
+    this.key0 = this.cgbMode ? 0x00 : this.model === "cgb" ? 0x80 : 0x00;
   }
 
   loadBootROM(data: Uint8Array): void {
-    if (data.length !== 0x100) {
-      throw new Error(`启动 ROM 必须是 256 字节，收到 ${data.length} 字节`);
+    if (data.length !== 0x100 && data.length !== 0x900) {
+      throw new Error(`启动 ROM 必须是 256 或 0x900 字节，收到 ${data.length} 字节`);
     }
     this.bootRom = data;
     this.bootRomEnabled = true;
@@ -99,6 +133,22 @@ export class Bus {
     this.serialControl = 0x7e;
     this.serialBytes.length = 0;
     this.cycles = 0;
+    this.svbk = 1;
+    // 卡带标志决定兼容位：0xC0 → CGB 模式，其余（含 0x80）→ 兼容模式
+    this.cgbMode = this.model === "cgb" && (this.cartridge?.isColorOnly ?? false);
+    this.key0 = this.model === "cgb" ? (this.cgbMode ? 0x00 : 0x80) : 0x00;
+    this.key1 = 0;
+    this.doubleSpeed = false;
+    this.hdmaSource = 0;
+    this.hdmaDest = 0;
+    this.hdmaLength = 0x800;
+    this.hdmaActive = false;
+    this.pcm12 = 0;
+    this.pcm34 = 0;
+    this.io72 = 0;
+    this.io73 = 0;
+    this.io74 = 0;
+    this.io75 = 0;
   }
 
   /** 请求中断：bit 0 VBlank、1 STAT、2 Timer、3 Serial、4 Joypad。 */
@@ -162,14 +212,21 @@ export class Bus {
     const addr = address & 0xffff;
 
     if (addr < 0x8000) {
-      if (this.bootRomEnabled && addr < 0x100 && this.bootRom) return this.bootRom[addr];
+      if (this.bootRomEnabled && this.bootRom) {
+        // DMG：256 字节线性映射；CGB：0x0000–0x00FF + 0x0200–0x08FF，
+        // 中间 0x0100–0x01FF 留给卡带 header（CGB boot ROM 要从这里读 header）。
+        if (addr < 0x100) return this.bootRom[addr];
+        if (this.bootRom.length === 0x900 && addr >= 0x200 && addr < 0x900) {
+          return this.bootRom[addr];
+        }
+      }
       return this.mbc ? this.mbc.read(addr) : 0xff;
     }
 
-    if (addr < 0xa000) return this.ppu.vram[addr - 0x8000];
+    if (addr < 0xa000) return this.ppu.readVram(addr - 0x8000);
     if (addr < 0xc000) return this.mbc ? this.mbc.readRAM(addr) : 0xff;
-    if (addr < 0xe000) return this.wram[addr - 0xc000];
-    if (addr < 0xfe00) return this.wram[addr - 0xe000];
+    if (addr < 0xe000) return this.readWram(addr);
+    if (addr < 0xfe00) return this.readWram(addr - 0x2000);
     if (addr < 0xfea0) return this.ppu.oam[addr - 0xfe00];
     if (addr < 0xff00) return 0xff;
     if (addr < 0xff80) return this.readIO(addr);
@@ -188,7 +245,7 @@ export class Bus {
     }
 
     if (addr < 0xa000) {
-      this.ppu.vram[addr - 0x8000] = value;
+      this.ppu.writeVram(addr - 0x8000, value);
       return;
     }
 
@@ -198,12 +255,12 @@ export class Bus {
     }
 
     if (addr < 0xe000) {
-      this.wram[addr - 0xc000] = value;
+      this.writeWram(addr, value);
       return;
     }
 
     if (addr < 0xfe00) {
-      this.wram[addr - 0xe000] = value;
+      this.writeWram(addr - 0x2000, value);
       return;
     }
 
@@ -236,6 +293,18 @@ export class Bus {
     // 0xFF46 落在 PPU 寄存器区间里，必须先于区间判断
     if (address === 0xff46) return this.dmaSource;
     if (address >= 0xff40 && address <= 0xff4b) return this.ppu.readRegister(address);
+    if (address === 0xff4c) return this.model === "cgb" ? this.key0 : 0xff;
+    if (address === 0xff4d) return this.readKey1();
+    if (address === 0xff4f) return this.ppu.readVramBank();
+    if (address >= 0xff51 && address <= 0xff55) return this.readHdma(address);
+    if (address >= 0xff68 && address <= 0xff6c) return this.ppu.readRegister(address);
+    if (address === 0xff70) return this.readSvbk();
+    if (address === 0xff72) return this.model === "cgb" ? this.io72 : 0xff;
+    if (address === 0xff73) return this.model === "cgb" ? this.io73 : 0xff;
+    if (address === 0xff74) return this.cgbMode ? this.io74 : 0xff;
+    if (address === 0xff75) return this.model === "cgb" ? this.io75 | 0x8f : 0xff;
+    if (address === 0xff76) return this.cgbMode ? this.pcm12 : 0xff;
+    if (address === 0xff77) return this.cgbMode ? this.pcm34 : 0xff;
     if (address === 0xff50) return this.bootRomEnabled ? 0x00 : 0x01;
     return 0xff;
   }
@@ -281,9 +350,114 @@ export class Bus {
       this.ppu.writeRegister(address, value);
       return;
     }
+    if (address === 0xff4c) {
+      if (this.model === "cgb") this.key0 = value;
+      return;
+    }
+    if (address === 0xff4d) {
+      if (this.cgbMode) this.key1 = value & 0x01;
+      return;
+    }
+    if (address === 0xff4f) {
+      this.ppu.writeVramBank(value);
+      return;
+    }
+    if (address >= 0xff51 && address <= 0xff55) {
+      this.writeHdma(address, value);
+      return;
+    }
+    if (address >= 0xff68 && address <= 0xff6c) {
+      this.ppu.writeRegister(address, value);
+      return;
+    }
+    if (address === 0xff70) {
+      if (this.cgbMode) this.svbk = (value & 0x07) || 1;
+      return;
+    }
+    if (address === 0xff72) {
+      if (this.model === "cgb") this.io72 = value;
+      return;
+    }
+    if (address === 0xff73) {
+      if (this.model === "cgb") this.io73 = value;
+      return;
+    }
+    if (address === 0xff74) {
+      if (this.cgbMode) this.io74 = value;
+      return;
+    }
+    if (address === 0xff75) {
+      if (this.model === "cgb") this.io75 = value & 0x70;
+      return;
+    }
+    if (address === 0xff76 || address === 0xff77) return; // PCM 只读
     if (address === 0xff50) {
       this.bootRomEnabled = false;
       return;
+    }
+  }
+
+  /** 0xC000–0xDFFF 与 0xE000–0xFDFF 镜像的 WRAM 读。 */
+  private readWram(address: number): number {
+    if (address < 0xd000) return this.wram[address - 0xc000];
+    const bank = this.model === "cgb" ? this.svbk : 1;
+    return this.wram[bank * 0x1000 + (address - 0xd000)];
+  }
+
+  private writeWram(address: number, value: number): void {
+    if (address < 0xd000) {
+      this.wram[address - 0xc000] = value;
+      return;
+    }
+    const bank = this.model === "cgb" ? this.svbk : 1;
+    this.wram[bank * 0x1000 + (address - 0xd000)] = value;
+  }
+
+  private readKey1(): number {
+    if (!this.cgbMode) return 0xff;
+    return 0x7e | (this.doubleSpeed ? 0x80 : 0x00) | (this.key1 & 0x01);
+  }
+
+  private readSvbk(): number {
+    if (!this.cgbMode) return 0xff;
+    return 0xf8 | this.svbk;
+  }
+
+  private readHdma(address: number): number {
+    if (!this.cgbMode) return 0xff;
+    switch (address) {
+      case 0xff51:
+        return this.hdmaSource >> 8;
+      case 0xff52:
+        return this.hdmaSource & 0xff;
+      case 0xff53:
+        return this.hdmaDest >> 8;
+      case 0xff54:
+        return this.hdmaDest & 0xff;
+      default:
+        return (this.hdmaActive ? 0x00 : 0x80) | ((this.hdmaLength - 1) & 0x7f);
+    }
+  }
+
+  private writeHdma(address: number, value: number): void {
+    if (!this.cgbMode) return;
+    switch (address) {
+      case 0xff51:
+        this.hdmaSource = (value << 8) | (this.hdmaSource & 0xff);
+        break;
+      case 0xff52:
+        this.hdmaSource = (this.hdmaSource & 0xff00) | (value & 0xf0);
+        break;
+      case 0xff53:
+        this.hdmaDest = ((value & 0x1f) << 8) | (this.hdmaDest & 0xff);
+        break;
+      case 0xff54:
+        this.hdmaDest = (this.hdmaDest & 0xff00) | (value & 0xf0);
+        break;
+      default:
+        this.hdmaLength = (value & 0x7f) + 1;
+        this.hdmaActive = (value & 0x80) !== 0;
+        break;
     }
   }
 

@@ -99,9 +99,14 @@ export class Cartridge {
     this.ram = new Uint8Array(header.ramSize);
   }
 
-  /** 仅 CGB 硬件能运行的卡带；本项目只做 DMG。 */
+  /** 仅 CGB 硬件能运行的卡带（标志 0xC0）。 */
   get isColorOnly(): boolean {
     return this.header.cgbFlag === 0xc0;
+  }
+
+  /** 兼容 CGB 的卡带（标志 0x80），在 CGB 机型上仍按兼容模式运行。 */
+  get isCgbCompatible(): boolean {
+    return this.header.cgbFlag === 0x80;
   }
 }
 

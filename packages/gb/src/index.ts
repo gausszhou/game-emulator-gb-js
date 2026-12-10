@@ -5,6 +5,8 @@
  * 本包不依赖任何 DOM API，可在 Node 中直接使用。
  */
 export { GameBoy, CYCLES_PER_FRAME } from "./GameBoy";
+export type { GameBoyOptions } from "./GameBoy";
+export type { Model } from "./model";
 export { Bus } from "./Bus";
 export { Cartridge, computeHeaderChecksum, computeGlobalChecksum } from "./device/Cartridge";
 export type { CartridgeHeader } from "./device/Cartridge";

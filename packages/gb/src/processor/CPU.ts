@@ -74,7 +74,22 @@ export class CPU {
     }
 
     // 跳过 boot ROM：直接置后置状态（Pan Docs）
-    // AF=0x01B0 BC=0x0013 DE=0x00D8 HL=0x014D SP=0xFFFE PC=0x0100
+    // DMG：AF=0x01B0 BC=0x0013 DE=0x00D8 HL=0x014D SP=0xFFFE PC=0x0100
+    if (this.bus.model === "cgb") {
+      // CGB：AF=0x1180 BC=0x0000 DE=0xFF56 HL=0x000D SP=0xFFFE PC=0x0100
+      this.a = 0x11;
+      this.f = 0x80;
+      this.b = 0x00;
+      this.c = 0x00;
+      this.d = 0xff;
+      this.e = 0x56;
+      this.h = 0x00;
+      this.l = 0x0d;
+      this.sp = 0xfffe;
+      this.pc = 0x0100;
+      return;
+    }
+
     this.a = 0x01;
     this.f = 0xb0;
     this.b = 0x00;

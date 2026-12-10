@@ -73,6 +73,11 @@
 - dmg-acid2 增加 CGB 兼容模式（含 0x80 卡带）逐像素回归
 - 新增 9 条测试：CGB 颜色输出、dmg-acid2 双机型、BGR555 转换、Player CGB 渲染路径
 
+- CGB 色彩渲染（C2）：瓦片属性（VRAM bank / X/Y 翻转 / 调色板 / BG-to-OAM 优先级）、
+  8 组 BG 与 OBJ 调色板、OPRI 精灵排序、LCDC bit0 主优先级
+- cgb-acid2 逐像素验收；ROM 与参考图加入 `scripts/fetch-gb-tests.mjs`（钉版本与 sha256）
+- PNG 解码器支持调色板 / RGB PNG，用于 CGB 参考图
+
 ### Fixed 修复
 
 - APU 扫频：补上影子频率副本、trigger 时的溢出检查（shift = 0 不计算）、period = 0 按 8 重装、

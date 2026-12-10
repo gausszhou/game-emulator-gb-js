@@ -177,8 +177,9 @@
       新增 BGR555 `rgbBuffer`，Web 端按机型选择渲染路径
       > 状态：已完成。dmg-acid2 在 DMG / CGB 兼容模式 / 0x80 卡带三种组合下逐像素一致；
       > CGB 模式已按 BG/OBJ 调色板 0 输出 BGR555（逐瓦片调色板留到 C2）。
-- [ ] **C2 CGB 色彩渲染**：瓦片属性（bank / X/Y 翻转 / 调色板 / 优先级）、8 组 BG 与 OBJ 调色板、
+- [x] **C2 CGB 色彩渲染**：瓦片属性（bank / X/Y 翻转 / 调色板 / 优先级）、8 组 BG 与 OBJ 调色板、
       OPRI、LCDC bit0 语义；cgb-acid2 逐像素通过
+      > 状态：已完成。cgb-acid2 逐像素 0 差异；cgb-acid2 的 ROM 与参考图已加入下载脚本。
 - [ ] **C3 双速模式**：STOP + KEY1 切换（2050 T-cycle 延迟）、CPU 时钟域 2×、DIV / APU / PPU
       半速推进、串口快速时钟；时序单测 + mooneye 双速用例
 - [ ] **C4 HDMA / GDMA**：0xFF51–0xFF55 状态机、HBlank DMA、与 OAM DMA / VRAM 阻塞的交互；

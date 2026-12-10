@@ -43,6 +43,18 @@ export function runBlargg(relative: string, maxFrames = 20000): BlarggResult {
     if (text.includes("Passed") || text.includes("Failed")) {
       return { text, passed: text.includes("Passed") && !text.includes("Failed"), frames, timedOut: false };
     }
+
+    // 有的 ROM 不打印，而是把结果写进卡带 RAM：0xA000 状态 + 0xA001..3 的 DE B0 61 签名。
+    // 0x80 表示「还在跑」，0x00 通过、0x80+n 失败。
+    if (
+      gb.bus.peek(0xa001) === 0xde &&
+      gb.bus.peek(0xa002) === 0xb0 &&
+      gb.bus.peek(0xa003) === 0x61
+    ) {
+      const status = gb.bus.peek(0xa000);
+      if (status !== 0x80) return { text, passed: status === 0, frames, timedOut: false };
+    }
+
     if (gb.cpu.locked) {
       return { text, passed: false, frames, timedOut: true };
     }

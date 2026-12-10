@@ -6,6 +6,12 @@ import type { APU } from "./processor/APU";
 import type { CPU } from "./processor/CPU";
 import type { PPU } from "./processor/PPU";
 
+/** HRAM（0xFF80–0xFFFE）与 IE（0xFFFF）在 OAM DMA 期间仍可访问。 */
+function isHram(address: number): boolean {
+  const addr = address & 0xffff;
+  return addr >= 0xff80;
+}
+
 /**
  * 总线（MMU）：把 LR35902 的 16 位地址空间分发到实际硬件。
  *
@@ -41,6 +47,10 @@ export class Bus {
   interruptEnable = 0;
   interruptFlag = 0;
   dmaSource = 0;
+
+  /** OAM DMA 进行中：640 T-cycle（160 字节 × 4），期间 CPU 只能碰 HRAM。 */
+  dmaActive = false;
+  private dmaElapsed = 0;
 
   /** 串口：0xFF01 数据、0xFF02 控制。测试 ROM 用它输出结果。 */
   serialData = 0;
@@ -83,6 +93,8 @@ export class Bus {
     // 后置状态的 IF 读到 0xE1，即 VBlank 标志已置位
     this.interruptFlag = 0x01;
     this.dmaSource = 0;
+    this.dmaActive = false;
+    this.dmaElapsed = 0;
     this.serialData = 0;
     this.serialControl = 0x7e;
     this.serialBytes.length = 0;
@@ -95,18 +107,50 @@ export class Bus {
   }
 
   read(address: number): number {
+    // OAM DMA 期间只有 HRAM（与 IE）可访问，其余读到 0xFF
+    if (this.dmaActive && !isHram(address)) {
+      this.tick(4);
+      return 0xff;
+    }
+
+    const addr = address & 0xffff;
+    if (addr >= 0x8000 && addr <= 0x9fff && this.ppu.vramBlocked) {
+      this.tick(4);
+      return 0xff;
+    }
+    if (addr >= 0xfe00 && addr <= 0xfe9f && this.ppu.oamBlocked) {
+      this.tick(4);
+      return 0xff;
+    }
+
     const value = this.peek(address);
     this.tick(4);
     return value;
   }
 
   write(address: number, value: number): void {
+    if (this.dmaActive && !isHram(address)) {
+      this.tick(4);
+      return;
+    }
+
+    const addr = address & 0xffff;
+    if (addr >= 0x8000 && addr <= 0x9fff && this.ppu.vramBlocked) {
+      this.tick(4);
+      return;
+    }
+    if (addr >= 0xfe00 && addr <= 0xfe9f && this.ppu.oamBlocked) {
+      this.tick(4);
+      return;
+    }
+
     this.poke(address, value);
     this.tick(4);
   }
 
   tick(cycles: number): void {
     this.cycles += cycles;
+    this.advanceDma(cycles);
     this.ppu.step(cycles);
     this.timer.step(cycles);
     this.apu.tick(cycles);
@@ -245,14 +289,30 @@ export class Bus {
   /**
    * OAM DMA：把 source << 8 起的 160 字节搬进 OAM。
    *
-   * TODO(M3)：真实硬件会阻塞 CPU 160 个机器周期；M0 先做立即拷贝，
-   * 保证依赖 DMA 的初始化流程不会读到空 OAM。
+   * 真机要 160 机器周期（640 T-cycle），每 4 cycle 搬一个字节；
+   * 期间 CPU 只能访问 HRAM，其余读写被挡住（本类的 read / write）。
    */
   private startOamDma(source: number): void {
-    this.dmaSource = source;
-    const base = (source << 8) & 0xffff;
-    for (let index = 0; index < this.ppu.oam.length; index++) {
-      this.ppu.oam[index] = this.peek((base + index) & 0xffff);
+    this.dmaSource = source & 0xff;
+    this.dmaActive = true;
+    this.dmaElapsed = 0;
+  }
+
+  /** 按 T-cycle 推进 DMA：每满 4 cycle 拷一个字节。 */
+  private advanceDma(cycles: number): void {
+    if (!this.dmaActive) return;
+
+    let remaining = cycles;
+    while (remaining > 0 && this.dmaActive) {
+      const step = Math.min(remaining, 4 - (this.dmaElapsed % 4));
+      this.dmaElapsed += step;
+      remaining -= step;
+
+      if (this.dmaElapsed % 4 === 0) {
+        const index = this.dmaElapsed / 4 - 1;
+        this.ppu.oam[index] = this.peek(((this.dmaSource << 8) + index) & 0xffff);
+        if (this.dmaElapsed >= 640) this.dmaActive = false;
+      }
     }
   }
 

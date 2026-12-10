@@ -41,6 +41,14 @@ describe.skipIf(!hasTestRom("blargg/cpu_instrs/cpu_instrs.gb"))("blargg cpu_inst
   });
 });
 
+describe.skipIf(!hasTestRom("blargg/mem_timing-2/mem_timing.gb"))("blargg mem_timing-2", () => {
+  it("通过（结果写在 0xA000）", { timeout: 120_000 }, () => {
+    const result = runBlargg("blargg/mem_timing-2/mem_timing.gb");
+
+    expect(result.passed).toBe(true);
+  });
+});
+
 describe.skipIf(!hasTestRom("blargg/instr_timing/instr_timing.gb"))("blargg instr_timing", () => {
   it("通过", { timeout: 120_000 }, () => {
     const result = runBlargg("blargg/instr_timing/instr_timing.gb");

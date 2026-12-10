@@ -68,7 +68,7 @@ describe("Bus 地址映射", () => {
 });
 
 describe("OAM DMA", () => {
-  it("写 0xFF46 会把源页的 160 字节拷进 OAM", () => {
+  it("写 0xFF46 启动 640 T-cycle 的拷贝", () => {
     const gb = boot();
 
     for (let index = 0; index < 0xa0; index++) {
@@ -76,7 +76,22 @@ describe("OAM DMA", () => {
     }
     gb.bus.write(0xff46, 0xc0);
 
+    expect(gb.bus.dmaActive).toBe(true);
+    expect(gb.ppu.oam[0]).toBe(0x01); // 第一个字节已经搬了
+
+    gb.bus.tick(636);
+    expect(gb.bus.dmaActive).toBe(false);
     expect(gb.ppu.oam[0]).toBe(0x01);
     expect(gb.ppu.oam[0x9f]).toBe(0xa0);
+  });
+
+  it("DMA 期间 CPU 只能访问 HRAM", () => {
+    const gb = boot();
+    gb.bus.write(0xff46, 0xc0);
+
+    gb.bus.poke(0xff80, 0x42);
+    expect(gb.bus.read(0xff80)).toBe(0x42);
+    expect(gb.bus.read(0xc000)).toBe(0xff); // WRAM 被挡住
+    expect(gb.bus.read(0x0150)).toBe(0xff); // ROM 也被挡住
   });
 });

@@ -75,6 +75,10 @@ function jp(label) {
 
 // ---------------------------------------------------------------- 程序
 
+// 先关屏再写 VRAM：mode 3 期间 VRAM 写入会被 PPU 挡住
+ldA(0x00);
+ldhTo(0x40); // LCDC off
+
 // 调色板：色号 0→0，1→1，2→2，3→3
 ldA(0xe4);
 ldhTo(0x47);
@@ -113,6 +117,10 @@ ldAB();
 orC();
 ldAD();
 jr("fillMap", 0); // NZ（检查 BC 是否为 0）
+
+// 开屏
+ldA(0x91);
+ldhTo(0x40); // LCDC on
 
 // 初始滚动位置
 xorA();

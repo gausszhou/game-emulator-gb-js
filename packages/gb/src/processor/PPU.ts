@@ -12,13 +12,23 @@ const VBLANK_LINE = 144;
 const MODE2_END = 80;
 const MODE3_END = 252;
 
+/** LCDC 位。 */
+const LCDC_ON = 0x80;
+const LCDC_WINDOW_MAP = 0x40;
+const LCDC_WINDOW_ENABLE = 0x20;
+const LCDC_TILE_DATA = 0x10;
+const LCDC_BG_MAP = 0x08;
+const LCDC_OBJ_SIZE = 0x04;
+const LCDC_OBJ_ENABLE = 0x02;
+const LCDC_BG_ENABLE = 0x01;
+
 /**
  * PPU / LCD 控制器。
  *
  * 逐 dot 推进：每行 456 dot，模式 0/1/2/3 由 LY 与行内 dot 共同决定。
  * 帧缓冲在每行进入模式 0 时合成一次（ADR-0002），输出**色号** 0–3。
  *
- * M1 范围：背景层（LCDC 位 0/3/4、SCX/SCY、BGP）。窗口与精灵在 M3。
+ * 三层合成顺序：背景 → 窗口（覆盖背景）→ 精灵（色 0 透明，按 X 排序）。
  */
 export class PPU {
   readonly vram = new Uint8Array(0x2000);
@@ -50,6 +60,13 @@ export class PPU {
   /** 一帧画完（LY 从 153 绕回 0）时置位；runFrame 用它同步。 */
   frameReady = false;
 
+  /** 窗口内部的行走点，只在一帧开始时清零。 */
+  private windowLine = 0;
+  /** 本行背景色号（0–3），精灵的 BG 优先位要用。 */
+  private readonly bgIndexLine = new Uint8Array(SCREEN_WIDTH);
+  /** 本行已被精灵占用的像素。 */
+  private readonly spriteMask = new Uint8Array(SCREEN_WIDTH);
+
   private lycEqual = false;
   private statSignal = false;
 
@@ -71,12 +88,23 @@ export class PPU {
     this.dot = 0;
     this.mode = 2;
     this.frameReady = false;
+    this.windowLine = 0;
     this.lycEqual = this.ly === this.lyc;
     this.statSignal = false;
   }
 
   get lcdEnabled(): boolean {
-    return (this.lcdc & 0x80) !== 0;
+    return (this.lcdc & LCDC_ON) !== 0;
+  }
+
+  /** mode 3 期间 VRAM 被 PPU 占用，CPU 读到 0xFF。 */
+  get vramBlocked(): boolean {
+    return this.lcdEnabled && this.mode === 3;
+  }
+
+  /** mode 2/3 期间 OAM 被 PPU 占用，CPU 读到 0xFF。 */
+  get oamBlocked(): boolean {
+    return this.lcdEnabled && (this.mode === 2 || this.mode === 3);
   }
 
   clearFrameFlag(): void {
@@ -101,6 +129,7 @@ export class PPU {
 
     if (this.ly >= LINES_PER_FRAME) {
       this.ly = 0;
+      this.windowLine = 0;
       this.frameReady = true;
     }
 
@@ -148,40 +177,110 @@ export class PPU {
     this.statSignal = signal;
   }
 
-  /** 合成一行背景像素，结果写进帧缓冲的色号。 */
+  // ---------------------------------------------------------------- 合成
+
+  /** 合成一行：背景 → 窗口 → 精灵，结果写进帧缓冲的色号。 */
   private renderLine(y: number): void {
     const base = y * SCREEN_WIDTH;
+    const bgEnabled = (this.lcdc & LCDC_BG_ENABLE) !== 0;
+    const windowEnabled =
+      bgEnabled && (this.lcdc & LCDC_WINDOW_ENABLE) !== 0 && y >= this.wy && this.wx <= 166;
 
-    if ((this.lcdc & 0x01) === 0) {
-      const shade = this.bgp & 0x03;
-      this.frameBuffer.fill(shade, base, base + SCREEN_WIDTH);
-      return;
-    }
-
-    // vram 以 0x8000 为 0，所以这里用相对偏移
-    const mapBase = (this.lcdc & 0x08) !== 0 ? 0x1c00 : 0x1800;
-    const signedTiles = (this.lcdc & 0x10) === 0;
-    const bgY = (y + this.scy) & 0xff;
-    const tileRow = bgY >> 3;
-    const row = (bgY & 7) * 2;
+    this.spriteMask.fill(0);
+    this.bgIndexLine.fill(0);
 
     for (let x = 0; x < SCREEN_WIDTH; x++) {
-      const bgX = (x + this.scx) & 0xff;
-      const tileIndex = this.vram[mapBase + tileRow * 32 + (bgX >> 3)];
+      let colorIndex = 0;
 
-      // bit4 = 0 时图块号是有符号的，基址 0x9000（相对偏移 0x1000）
-      const tileAddress = signedTiles
-        ? 0x1000 + ((tileIndex << 24) >> 24) * 16
-        : tileIndex * 16;
+      if (bgEnabled) {
+        if (windowEnabled && x + 7 >= this.wx) {
+          colorIndex = this.backgroundPixel(LCDC_WINDOW_MAP, this.windowLine, x + 7 - this.wx);
+        } else {
+          colorIndex = this.backgroundPixel(LCDC_BG_MAP, (y + this.scy) & 0xff, (x + this.scx) & 0xff);
+        }
+      }
 
-      const bit = 7 - (bgX & 7);
-      const low = this.vram[tileAddress + row];
-      const high = this.vram[tileAddress + row + 1];
-      const colorIndex = (((high >> bit) & 1) << 1) | ((low >> bit) & 1);
-
+      this.bgIndexLine[x] = colorIndex;
       this.frameBuffer[base + x] = (this.bgp >> (colorIndex * 2)) & 0x03;
     }
+
+    // 窗口行计数只在窗口真正显示的行上前进
+    if (windowEnabled && this.wx + 7 <= SCREEN_WIDTH + 7) this.windowLine += 1;
+
+    if ((this.lcdc & LCDC_OBJ_ENABLE) !== 0) this.renderSprites(y, base);
   }
+
+  /** 读一个背景 / 窗口像素的色号（0–3）。 */
+  private backgroundPixel(mapBit: number, lineY: number, x: number): number {
+    // vram 以 0x8000 为 0，所以这里用相对偏移
+    const mapBase = (this.lcdc & mapBit) !== 0 ? 0x1c00 : 0x1800;
+    const tileRow = (lineY >> 3) & 31;
+    const row = (lineY & 7) * 2;
+    const tileIndex = this.vram[mapBase + tileRow * 32 + ((x >> 3) & 31)];
+
+    // bit4 = 0 时图块号是有符号的，基址 0x9000（相对偏移 0x1000）
+    const tileAddress =
+      (this.lcdc & LCDC_TILE_DATA) !== 0
+        ? tileIndex * 16
+        : 0x1000 + ((tileIndex << 24) >> 24) * 16;
+
+    const bit = 7 - (x & 7);
+    const low = this.vram[tileAddress + row];
+    const high = this.vram[tileAddress + row + 1];
+    return (((high >> bit) & 1) << 1) | ((low >> bit) & 1);
+  }
+
+  /**
+   * 精灵层：每行最多 10 个，按 X 升序（同 X 时 OAM 索引小者优先）。
+   * 色 0 透明；OBP 位 7（BG 优先）时，背景色号非 0 的像素会盖住精灵。
+   */
+  private renderSprites(y: number, base: number): void {
+    const height = (this.lcdc & LCDC_OBJ_SIZE) !== 0 ? 16 : 8;
+    const selected: number[] = [];
+
+    for (let index = 0; index < 40 && selected.length < 10; index++) {
+      const top = this.oam[index * 4] - 16;
+      if (y >= top && y < top + height) selected.push(index);
+    }
+
+    selected.sort((a, b) => this.oam[a * 4 + 1] - this.oam[b * 4 + 1]);
+
+    for (const index of selected) {
+      const top = this.oam[index * 4] - 16;
+      const left = this.oam[index * 4 + 1] - 8;
+      const flags = this.oam[index * 4 + 3];
+
+      let row = y - top;
+      if ((flags & 0x40) !== 0) row = height - 1 - row;
+
+      let tileIndex = this.oam[index * 4 + 2];
+      if (height === 16) {
+        tileIndex = (tileIndex & 0xfe) + (row >= 8 ? 1 : 0);
+        row &= 7;
+      }
+
+      const address = tileIndex * 16 + row * 2;
+      const low = this.vram[address];
+      const high = this.vram[address + 1];
+      const palette = (flags & 0x10) !== 0 ? this.obp1 : this.obp0;
+
+      for (let px = 0; px < 8; px++) {
+        const x = left + px;
+        if (x < 0 || x >= SCREEN_WIDTH || this.spriteMask[x] !== 0) continue;
+
+        const bit = (flags & 0x20) !== 0 ? px : 7 - px;
+        const colorIndex = (((high >> bit) & 1) << 1) | ((low >> bit) & 1);
+
+        if (colorIndex === 0) continue; // 色 0 透明
+        if ((flags & 0x80) !== 0 && this.bgIndexLine[x] !== 0) continue; // 躲在背景后面
+
+        this.frameBuffer[base + x] = (palette >> (colorIndex * 2)) & 0x03;
+        this.spriteMask[x] = 1;
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- 寄存器
 
   readRegister(address: number): number {
     switch (address) {
@@ -222,6 +321,7 @@ export class PPU {
           this.ly = 0;
           this.dot = 0;
           this.mode = 0;
+          this.windowLine = 0;
           this.stat = (this.stat & ~0x03) | 0;
           this.refreshStatSignal();
         }

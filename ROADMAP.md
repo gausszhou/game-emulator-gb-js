@@ -1,0 +1,184 @@
+# Roadmap 路线图
+
+本路线图描述 Game Boy（DMG）模拟器从骨架到可玩的分阶段目标。每个阶段都以「能跑通某类 ROM」为验收标准，避免只堆代码而没有可验证成果。
+
+- 图例：`[x]` 已完成 · `[ ]` 待办 · `[~]` 进行中
+- 优先级：P0 必须 · P1 重要 · P2 增强
+- 已决决策见 `docs/adr/`，术语见 `CONTEXT.md`
+
+---
+
+## 阶段 0：工程骨架（已完成）
+
+基础架构、模块划分和文档。
+
+- [x] 范围与验收决策：只做 DMG；验收 = blargg 三件套 + dmg-acid2（ADR-0001）
+- [x] 术语表 `CONTEXT.md`、ADR-0001 ～ ADR-0004
+- [x] pnpm workspace 初始化：根 `package.json`、`pnpm-workspace.yaml`（catalog）、`tsconfig.base.json`、`vitest.config.ts`
+- [x] `packages/gb`（`@gausszhou/gb`）：无头核心，tsconfig **不含 DOM lib**
+- [x] `apps/web`（`@gausszhou/gb-web`）：Vite 宿主，dev 端口 4291
+- [x] 骨架类：`GameBoy` / `Bus` / `processor/{CPU,PPU,APU}` / `device/{Cartridge,MBC,Timer,Joypad}`
+- [x] `scripts/fetch-gb-tests.mjs`：下载 c-sp/game-boy-test-roms 固定 release（v7.0）的 zip，只解压需要的套件到 `.tmp/gb-tests/`（gitignore），钉死 sha256；缺资产时用例 skip
+- [x] `README.md`、`CHANGELOG.md`、`docs/Hardware.md`、`docs/Glossary.md`、`COMPATIBILITY.md` 骨架
+- [x] CI：typecheck + test + build
+
+**验收**：`pnpm typecheck` / `pnpm test` / `pnpm build` 全绿；核心包在 Node 中可实例化。
+
+---
+
+## 阶段 1：最小可运行（MVP，已完成）
+
+目标：加载一张 MBC0 卡带，背景能出、方向键能操作。
+
+### 1.1 卡带与总线 · P0
+
+- [ ] 解析卡带头（logo / 标题 / CGB 标志 / 类型 / ROM 大小 / RAM 大小 / 校验和），logo 与校验和只警告不拒绝
+- [ ] `Cartridge` 拆分 ROM / RAM / RTC 状态
+- [x] MBC 工厂 + MBC0（无 bank 切换），不支持的类型加载时报错并列出已支持编号
+- [x] `Bus` 地址映射：Boot ROM 窗口、ROM 0x0000–0x7FFF、VRAM、外部 RAM、WRAM 与 Echo、OAM、HRAM、I/O、IE/IF；未映射读 `0xFF`
+
+### 1.2 CPU · P0
+
+- [x] 跳过启动 ROM：按后置寄存器状态表置位（`AF=0x01B0`、`BC=0x0013`、`DE=0x00D8`、`HL=0x014D`、`SP=0xFFFE`、`PC=0x0100`、`DIV=0xAB`、`P1=0xCF`、`LCDC=0x91`、`BGP=0xFC`、`NR52=0xF1` 等）；另留 `loadBootROM()` 口子
+- [x] 指令子集：`LD` / ALU / `JP` / `JR` / `CALL` / `RET` / `PUSH` / `POP` / `INC` / `DEC` / CB 位操作
+- [x] 子指令级 tick：每次总线访问推进 4 T-cycle（ADR-0004）
+
+### 1.3 Timer 与输入 · P0
+
+- [x] `Timer`：16 位内部计数器 + 下降沿检测；DIV / TIMA / TMA / TAC，含写 DIV 的下降沿毛刺、TIMA 溢出延迟与写入取消
+- [x] `Joypad`：P1 选择线（方向 / 按键两组），低电平表示按下
+
+### 1.4 PPU · P0
+
+- [x] LCDC 基本位、BG tile map 与 tile data 寻址、SCX/SCY 滚动、BGP
+- [x] 模式 0/1/2/3 逐 dot 推进、LY、VBlank 中断（STAT 四个中断源与 LYC 已接）
+- [x] 帧缓冲输出**色号**：`Uint8Array(160×144)`，取值 0–3；颜色映射交给宿主（DMG 绿 `#0F380F` / `#306230` / `#8BAC0F` / `#9BBC0F`，或灰度）
+
+### 1.5 主循环与宿主 · P0
+
+- [x] `GameBoy.runFrame()`：推进到 PPU 的帧边界（LY 绕回 0），关屏时退回固定 70224 T-cycle
+- [x] Web：DMG 外壳、`ImageData` + 整数倍放大、键盘输入、拖放 `.gb`、POWER/RESET/SOUND、状态行
+- [x] 测试基础设施：`buildRom()`（拼 header 与校验和）+ 微型汇编 DSL（`assemble(\`ld a,0x91\`)`，绝对地址、无 label）；BG 渲染、定时器边沿、中断时序用例
+
+**验收**：合成 ROM 能画出滚动背景，方向键 / A / B 有响应；`pnpm dev` 可玩。
+
+> 状态：**已完成**。`apps/web/public/demo.gb`（由 `pnpm demo:rom` 生成）能画出 8 像素竖条，
+> 方向键滚动、A 换调色板、B 复位；`?rom=/demo.gb` 与「试玩演示」按钮都能直接加载。
+> 精灵与窗口未实现，所以还不能跑带角色的游戏——那部分排在 M3。
+
+---
+
+## 阶段 2：CPU 完整性（已完成）
+
+目标：指令语义与周期数全部正确。
+
+- [x] 全部 256 条基础 opcode + 256 条 CB opcode（实现为按区间与掩码分派的结构化 switch，没有引入 512 项常量表；未定义 opcode 单独处理）
+- [x] 周期精确：4/8/12/16/20/24 T-cycle，含条件分支与内部延时
+- [x] 中断：IE / IF / IME、5 源优先级、20 T-cycle 中断延迟、EI 延迟一条指令、HALT 与 HALT bug、STOP
+- [x] 未定义 opcode 按真机锁死处理（CPU 停机，不越界、不失步）
+- [x] 测试基础设施：串口输出捕获（0xFF01 / 0xFF02），blargg ROM 执行器
+- [x] 单元测试：中断 / 复位 / HALT bug / STOP 语义；周期表由 `instr_timing` 覆盖
+
+**验收**：blargg `cpu_instrs` **11/11** 通过；`instr_timing` 通过。
+
+> 状态：**已完成**。11 个单项 ROM 与合并 ROM（64 KB / MBC1）全部 Passed，`instr_timing` 通过；
+> 顺带 `mem_timing`（v1）也通过。合并 ROM 需要 MBC1，所以 MBC1 提前到这里实现（0x01–0x03）。
+
+---
+
+## 阶段 3：完整画面
+
+目标：像素级正确，STAT 时序可信。
+
+- [ ] 模式 0/1/2/3 的 dot 级边界与 STAT 中断源（mode 0/1/2、LYC=LY），含 STAT 写入阻塞
+- [ ] 精灵：OAM 扫描、每行 10 个上限、8×8 / 8×16、X/Y 翻转、优先级（X 小者优先，同 X 时 OAM 索引小者优先）、OBP0/OBP1、色 0 透明
+- [ ] 窗口：WX / WY 与行内起点
+- [ ] VRAM / OAM 访问阻塞（mode 2/3 读 VRAM 得 `0xFF`）
+- [ ] OAM DMA（`0xFF46`）：160 机器周期阻塞与传输期访问限制
+- [ ] 渲染精度：模式逐 dot、像素逐行（ADR-0002）
+
+**验收**：`dmg-acid2` 像素级比对通过（色号映射为 `0x00 / 0x55 / 0xAA / 0xFF` 后逐像素比对参考图）；blargg `mem_timing` 通过。
+
+---
+
+## 阶段 4：MBC 与存档
+
+目标：真实卡带能插、进度能存。
+
+- [x] MBC1：RAM 使能、bank 1 / bank 2、模式 0/1、大 ROM 的 bank 高位（M2 已提前完成）
+- [ ] MBC2：内置 512×4 位 RAM，bank 寄存器与 RAM 使能共用一个地址位
+- [ ] MBC3：RAM / RTC bank 选择、latch、RTC 寄存器（秒/分/时/日低/日高）与进位
+- [ ] MBC5：9 位 ROM bank、4 位 RAM bank，忽略 rumble 位
+- [ ] 存档快照 API：`getSaveData()` / `setSaveData()`（RAM + RTC 计数器 + 保存时的时间戳）
+- [ ] Web 持久化：按 ROM 名 + 字节大小存 localStorage，2 秒定时 + 页面隐藏时写回；恢复时补算停机流逝时间
+- [ ] `COMPATIBILITY.md`：支持矩阵、已知差异、自测清单
+
+**验收**：五种 MBC 各有合成 ROM 单测；商业 DMG 卡带可加载运行；刷新页面后进度仍在。
+
+---
+
+## 阶段 5：音频
+
+目标：四个声道接近原声。
+
+- [ ] 方波 ×2：占空比、包络、扫频、长度计数
+- [ ] Wave：32 步波形表、音量档位、长度计数
+- [ ] Noise：LFSR（15 位 / 7 位）、包络、长度计数
+- [ ] 帧序列器 512 Hz（8 步）与长度 / 包络 / 扫频分频
+- [ ] 混音到 `sampleRate`（按 T-cycle 累积，不重采样），`drainSamples()` 输出
+- [ ] 宿主墙钟驱动：rAF 时间累加器固定步长，音频只做缓冲（2 秒环形缓冲，欠载补静音、溢出丢弃）
+- [ ] Web Audio：AudioWorklet + 环形缓冲，采样率对齐 `AudioContext`
+- [ ] 去直流 / 高通滤波 · P2
+
+**验收**：合成 ROM 编程周期，实测音高与理论值误差 < 0.5%；BGM 可辨识、无持续爆音；帧耗时不超预算。
+
+---
+
+## 阶段 6：体验与工程化
+
+- [ ] 暂停 / 重置 / 快进（2× / 3×）
+- [ ] 帧率与性能面板 · P2
+- [ ] 移动端触屏方向键 · P2
+- [ ] `.sav` 导入 / 导出 · P2
+- [ ] GitHub Pages 自动部署：`vite build --mode pages`，base `/game-emulator-gb-js/`
+- [ ] 单测覆盖 CPU / PPU / Timer / MBC / APU / 存档
+- [ ] `CHANGELOG.md` 按 Keep a Changelog 维护
+
+---
+
+## 里程碑总览
+
+| 里程碑 | 内容 | 状态 |
+|--------|------|------|
+| M0 | 工程骨架 | ✅ 完成 |
+| M1 | MVP：MBC0 + 背景 + 输入 | ✅ 完成（精灵 / 窗口在 M3） |
+| M2 | CPU 全量 + 时序（blargg） | ✅ 完成 |
+| M3 | PPU 完整（dmg-acid2 + mem_timing） | ⬜ 待办 |
+| M4 | MBC 1/2/3/5 + 存档 | ⬜ 待办 |
+| M5 | APU 音频 | ⬜ 待办 |
+| M6 | 体验与工程化 | ⬜ 待办 |
+
+## 决策记录
+
+| ADR | 决策 |
+| --- | --- |
+| 0001 | 只实现 DMG，不做 CGB |
+| 0002 | PPU 模式逐 dot、像素逐行 |
+| 0003 | 默认跳过启动 ROM，保留可选真实镜像 |
+| 0004 | 子指令级 tick：每次内存访问推进 4 T-cycle |
+
+## 测试基础设施
+
+- [ ] 统一 driver：`runUntil(rom, { sentinel, maxFrames })`，命中哨兵（`0x40 LD B,B`）或超时后返回快照
+- [ ] blargg 协议：读 `0xA000` 状态字节（`0x80` 运行中 / `0x00` 通过 / 其他为错误码）
+- [ ] dmg-acid2 协议：色号映射为 `0x00 / 0x55 / 0xAA / 0xFF` 后与参考 PNG 逐像素比对（devDependency：`pngjs`）
+- [ ] mooneye 协议：哨兵停下后读寄存器（P1，先留接口）
+
+## 已知偏差（将写入 COMPATIBILITY.md）
+
+1. 不支持 CGB：VRAM 双 bank、瓦片属性表、调色板、双速模式、HDMA 全部缺失。
+2. 默认不跑启动 ROM（可自备镜像），因此没有开机 logo 与启动音。
+3. 同一扫描线内部修改 SCX/SCY 不会回写已画出的像素（逐行合成）。
+4. 无联机线：Serial（`0xFF01` / `0xFF02`）为桩，联机玩法不可用。
+5. 无 SGB（Super Game Boy）边框与调色板指令。
+6. 不支持金手指（GameShark / Game Genie），也不支持直接加载 `.zip` 内的 ROM。

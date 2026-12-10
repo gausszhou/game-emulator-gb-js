@@ -1,0 +1,55 @@
+# Changelog 更新日志
+
+本项目所有重要变更都记录在此文件。
+
+格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
+版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
+
+## [Unreleased] 未发布
+
+### Added 新增
+
+- CPU 覆盖 M1 指令集：全部传送、ALU、控制流、栈、CB 位操作与中断响应（配合 bus 的 4 T-cycle 访问模型，周期数与真机表一致）
+- 中断链路：PPU / Timer / Joypad 通过回调请求 IF，CPU 处理 IME、`EI` 延迟一条指令、HALT 唤醒与优先级
+- Timer 边沿模型：TIMA 在所选内部位的下降沿自增；写 DIV 的下降沿毛刺；溢出后 4 T-cycle 重装并请求中断，期间写 TIMA 可取消
+- PPU：模式 0/1/2/3 逐 dot 推进、LY/LYC、STAT 四个中断源（mode 0/1/2 与 LYC=LY）、VBlank 中断
+- PPU 背景渲染：LCDC 位 0/3/4、SCX/SCY 滚动、BGP 映射，逐行在 mode 3 结束时合成
+- `GameBoy.runFrame()` 改为同步 PPU 帧边界（LY 绕回 0），关屏时退回固定 70224 T-cycle
+- 测试汇编器 `assemble()`：绝对地址、条件码、CB 指令，用于写合成 ROM 用例
+- 新增 55 条测试：CPU 指令与周期表、中断时序、PPU 渲染与时序、Timer 边沿/溢出/毛刺、Joypad 中断
+- 演示 ROM：`scripts/make-demo-rom.mjs` 生成 32 KB 合成卡带（竖条背景、方向键滚动、A 换调色板、B 复位），带端到端测试
+- Web：卡带区新增「试玩演示」按钮；支持 `?rom=<站点内路径>` 直接加载并开机
+- MBC1（0x01–0x03）：RAM 使能、ROM bank 低 5 位与高 2 位、模式 0/1、32 KB RAM bank 切换
+- 串口：0xFF01 / 0xFF02 的字节输出与串口中断，`GameBoy.serialText` 暴露文本，供 blargg 报告结果
+- 未定义 opcode 按真机锁死（`CPU.locked`），不再抛错
+- HALT bug（IME=0 且中断挂起时后一条指令执行两次）与 STOP 停机/按键唤醒
+- blargg 执行器与验收用例：`cpu_instrs` 11/11、合并 ROM、`instr_timing`，以及顺带通过的 `mem_timing`（v1）
+
+- pnpm workspace：`@gausszhou/gb`（无头核心）与 `@gausszhou/gb-web`（浏览器宿主），共享依赖走 catalog
+- core 的 tsconfig 不含 DOM lib：核心一旦引用 `document` / `AudioContext` 即编译失败
+- `GameBoy` 顶层编排：装载卡带、复位、按帧推进 70224 T-cycle
+- `Bus` 地址分发与时间推进：每次读/写 4 T-cycle，未映射区读 `0xFF`，Echo RAM、HRAM、IE/IF、OAM DMA
+- `CPU` 骨架：LR35902 寄存器、跳过 boot ROM 的后置状态、`NOP` / `JR` / `JP`
+- `PPU` 骨架：LCDC / STAT / SCY / SCX / LY / LYC / BGP / OBP 寄存器、逐 dot 行推进、160×144 色号帧缓冲
+- `APU` 骨架：0xFF10–0xFF3F 寄存器影子、`drainSamples()` 接口
+- `Timer`：16 位内部计数器与 DIV（边沿检测留给 M1）
+- `Joypad`：P1 两组选择线，低电平有效
+- `Cartridge`：header 解析（标题、CGB 标志、类型、ROM / RAM 大小、header 与全局校验和、logo）
+- `MBC` 抽象与 `MBC0`（ROM ONLY）；其它类型的错误信息列出计划与已支持项
+- `createMBC` 工厂
+- DMG 外壳宿主：Canvas 色号渲染、键盘与屏幕按键、POWER / RESET / SOUND、拖放 `.gb`
+- favicon：DMG 轮廓矢量图标（`favicon.svg`）+ ICO（16/32/48）与 iOS 主屏图标
+- `Player`：rAF + 时间累加器固定步长，模拟抛错时停机并显示原因
+- `Audio`：AudioWorklet + 2 秒环形缓冲，采样率对齐 `AudioContext`
+- `save-store`：localStorage 存档 key 与 base64 编解码
+- 合成 ROM helper `buildRom()`（header + 校验和）与 39 条单元测试
+- `scripts/fetch-gb-tests.mjs`：按固定版本与 sha256 下载 c-sp 测试 ROM 包，只解压需要的套件
+- CI：类型检查 + 测试 + 构建；GitHub Pages 自动部署
+- 文档：README、ROADMAP、COMPATIBILITY、Hardware、Glossary、CONTEXT 与 ADR-0001 ～ 0004
+
+### 决策
+
+- 范围：只做 DMG，CGB 不做（ADR-0001）
+- PPU：模式逐 dot、像素逐行（ADR-0002）
+- 启动 ROM：默认跳过，保留可选真实镜像（ADR-0003）
+- 时钟：子指令级 tick，每次内存访问推进 4 T-cycle（ADR-0004）

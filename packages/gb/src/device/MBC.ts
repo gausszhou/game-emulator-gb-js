@@ -1,4 +1,5 @@
 import type { Cartridge } from "./Cartridge";
+import { decodeSave, encodeSave, restoreRam } from "./save";
 
 /**
  * MBC（Memory Bank Controller）抽象。
@@ -27,5 +28,22 @@ export abstract class MBC {
   /** 写 0xA000–0xBFFF 的外部 RAM。 */
   writeRAM(_address: number, _value: number): void {
     // 默认没有外部 RAM
+  }
+
+  /** 按 T-cycle 推进卡带内部时钟（MBC3 RTC 用）。 */
+  tick(_cycles: number): void {
+    // 默认没有时钟
+  }
+
+  /** 存档快照；默认只有外部 RAM。 */
+  getSaveData(now = Date.now()): Uint8Array {
+    return encodeSave({ ram: this.cartridge.ram, rtc: null, timestamp: now });
+  }
+
+  /** 从快照恢复；默认只恢复外部 RAM。 */
+  setSaveData(data: Uint8Array, _now = Date.now()): void {
+    const snapshot = decodeSave(data);
+    if (!snapshot) throw new Error("存档格式不正确");
+    restoreRam(this.cartridge.ram, snapshot.ram);
   }
 }

@@ -105,19 +105,23 @@
 
 ---
 
-## 阶段 4：MBC 与存档
+## 阶段 4：MBC 与存档（已完成）
 
 目标：真实卡带能插、进度能存。
 
 - [x] MBC1：RAM 使能、bank 1 / bank 2、模式 0/1、大 ROM 的 bank 高位（M2 已提前完成）
-- [ ] MBC2：内置 512×4 位 RAM，bank 寄存器与 RAM 使能共用一个地址位
-- [ ] MBC3：RAM / RTC bank 选择、latch、RTC 寄存器（秒/分/时/日低/日高）与进位
-- [ ] MBC5：9 位 ROM bank、4 位 RAM bank，忽略 rumble 位
-- [ ] 存档快照 API：`getSaveData()` / `setSaveData()`（RAM + RTC 计数器 + 保存时的时间戳）
-- [ ] Web 持久化：按 ROM 名 + 字节大小存 localStorage，2 秒定时 + 页面隐藏时写回；恢复时补算停机流逝时间
-- [ ] `COMPATIBILITY.md`：支持矩阵、已知差异、自测清单
+- [x] MBC2：内置 512×4 位 RAM，bank 寄存器与 RAM 使能共用一个地址位
+- [x] MBC3：RAM / RTC bank 选择、latch、RTC 寄存器（秒/分/时/日低/日高）与进位
+- [x] MBC5：9 位 ROM bank、4 位 RAM bank，忽略 rumble 位
+- [x] 存档快照 API：`getSaveData()` / `setSaveData()`（RAM + RTC 计数器 + 保存时的时间戳）
+- [x] Web 持久化：按 ROM 名 + 字节大小存 localStorage，2 秒定时 + 页面隐藏时写回；恢复时补算停机流逝时间
+- [x] `COMPATIBILITY.md`：支持矩阵、已知差异、自测清单
 
 **验收**：五种 MBC 各有合成 ROM 单测；商业 DMG 卡带可加载运行；刷新页面后进度仍在。
+
+> 状态：**已完成**。MBC0/1/2/3/5 各有单测（bank 切换、RAM 使能、MBC3 RTC 锁存/走秒/halt/停机补算）；
+> 存档格式 `GBS1`（RAM + RTC + 时间戳）有编解码与恢复用例；Web 端接入 localStorage，
+> 2 秒定时 + 页面隐藏写回，带电池卡带才会持久化。
 
 ---
 
@@ -158,7 +162,7 @@
 | M1 | MVP：MBC0 + 背景 + 输入 | ✅ 完成（精灵 / 窗口在 M3） |
 | M2 | CPU 全量 + 时序（blargg） | ✅ 完成 |
 | M3 | PPU 完整（dmg-acid2 + mem_timing） | ✅ 完成 |
-| M4 | MBC 1/2/3/5 + 存档 | ⬜ 待办 |
+| M4 | MBC 1/2/3/5 + 存档 | ✅ 完成 |
 | M5 | APU 音频 | ⬜ 待办 |
 | M6 | 体验与工程化 | ⬜ 待办 |
 

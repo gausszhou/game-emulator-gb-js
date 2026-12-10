@@ -3,6 +3,7 @@ import { BUTTON, GameBoy } from "@gausszhou/gb";
 import { Audio } from "./audio";
 import { bindKeyboard } from "./input";
 import { Player } from "./player";
+import { loadSave, storeSave } from "./save-store";
 import { Screen } from "./screen";
 
 function requireElement<T extends Element>(selector: string): T {
@@ -49,6 +50,45 @@ interface Cartridge {
 
 let cartridge: Cartridge | null = null;
 let powered = false;
+/** 定时写回存档的计时器。 */
+let saveTimer: number | null = null;
+
+/** 只在带电池的卡带上做持久化。 */
+function canPersist(): boolean {
+  return cartridge !== null && gameBoy.cartridge?.header.battery === true;
+}
+
+function stopSaveLoop(): void {
+  if (saveTimer !== null) {
+    window.clearInterval(saveTimer);
+    saveTimer = null;
+  }
+}
+
+function persistSave(): void {
+  if (!cartridge || !canPersist()) return;
+  const data = gameBoy.getSaveData();
+  if (data) storeSave(window.localStorage, cartridge.name, cartridge.bytes.byteLength, data);
+}
+
+function startSaveLoop(): void {
+  stopSaveLoop();
+  if (!canPersist()) return;
+  saveTimer = window.setInterval(persistSave, 2000);
+}
+
+/** 载入卡带后立刻尝试恢复存档（RTC 会按保存时间补算）。 */
+function restoreSave(): void {
+  if (!cartridge || !canPersist()) return;
+  const saved = loadSave(window.localStorage, cartridge.name, cartridge.bytes.byteLength);
+  if (!saved) return;
+
+  try {
+    gameBoy.setSaveData(saved);
+  } catch {
+    // 旧格式或损坏的存档：忽略，不阻塞开机
+  }
+}
 
 function setStatus(text: string, isError = false): void {
   statusLine.textContent = text;
@@ -94,10 +134,13 @@ function powerOn(): void {
   player.start();
   powered = true;
   syncUi();
+  startSaveLoop();
   void startAudio();
 }
 
 function powerOff(): void {
+  persistSave();
+  stopSaveLoop();
   player.stop();
   screen.clear();
   powered = false;
@@ -107,9 +150,11 @@ function powerOff(): void {
 /** 装载一份 ROM 字节流并直接开机。 */
 function insertBytes(name: string, bytes: Uint8Array): void {
   try {
+    stopSaveLoop();
     player.stop();
     gameBoy.loadROM(bytes);
     cartridge = { name, bytes };
+    restoreSave();
     screen.clear();
     powered = false;
     syncUi();
@@ -214,6 +259,12 @@ window.addEventListener("drop", (event) => {
 
 window.addEventListener("pointerdown", () => void startAudio(), { once: true });
 window.addEventListener("keydown", () => void startAudio(), { once: true });
+
+// 页面隐藏 / 关闭前写回，避免丢最后两秒的进度
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") persistSave();
+});
+window.addEventListener("pagehide", persistSave);
 
 // ?rom=<站点内路径>：直接加载并开机，便于分享与自动化验证
 const requestedRom = new URLSearchParams(window.location.search).get("rom");

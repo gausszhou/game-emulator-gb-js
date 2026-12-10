@@ -84,6 +84,21 @@ export class GameBoy {
     this.cycles = 0;
   }
 
+  /**
+   * 导出存档快照（卡带 RAM + RTC + 时间戳）。
+   *
+   * 没有卡带时返回 null；存档格式见 `device/save.ts`。
+   */
+  getSaveData(now = Date.now()): Uint8Array | null {
+    return this.mbc ? this.mbc.getSaveData(now) : null;
+  }
+
+  /** 恢复存档快照；格式不对会抛错，由宿主决定怎么提示。 */
+  setSaveData(data: Uint8Array, now = Date.now()): void {
+    if (!this.mbc) throw new Error("还没有插入卡带");
+    this.mbc.setSaveData(data, now);
+  }
+
   /** 当前帧的色号缓冲：160×144，取值 0–3，由宿主查表转成颜色。 */
   /** 串口输出（字节）对应的文本；测试 ROM 用它报告结果。 */
   get serialText(): string {

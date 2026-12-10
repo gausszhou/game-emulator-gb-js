@@ -151,6 +151,7 @@ export class Bus {
   tick(cycles: number): void {
     this.cycles += cycles;
     this.advanceDma(cycles);
+    this.mbc?.tick(cycles);
     this.ppu.step(cycles);
     this.timer.step(cycles);
     this.apu.tick(cycles);

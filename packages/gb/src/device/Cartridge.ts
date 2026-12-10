@@ -45,6 +45,9 @@ function ramSizeFromByte(value: number): number {
   }
 }
 
+/** 带电池的类型码：MBC1/2/3/5 的 +BATTERY 变体。 */
+const BATTERY_TYPES = new Set([0x03, 0x06, 0x09, 0x0f, 0x10, 0x13, 0x1b, 0x1e]);
+
 export interface CartridgeHeader {
   /** 卡带标题，去掉尾部 0 与不可打印字符。 */
   title: string;
@@ -60,6 +63,8 @@ export interface CartridgeHeader {
   ramSize: number;
   /** 卡带版本号。 */
   version: number;
+  /** 是否带电池（决定要不要把 RAM / RTC 存到宿主）。 */
+  battery: boolean;
   /** header 校验和（0x0134–0x014C）。 */
   headerChecksum: number;
   /** 计算值与存储值是否一致。 */
@@ -114,6 +119,7 @@ function readHeader(data: Uint8Array): CartridgeHeader {
     romSize,
     ramSize,
     version: data[0x014c],
+    battery: BATTERY_TYPES.has(data[0x0147]),
     headerChecksum,
     headerChecksumValid: computeHeaderChecksum(data) === headerChecksum,
     globalChecksum: (data[0x014e] << 8) | data[0x014f],

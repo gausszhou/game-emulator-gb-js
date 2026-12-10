@@ -28,6 +28,11 @@
 - PPU 窗口层：LCDC 位 5/6、WX/WY 起点、窗口行计数器
 - VRAM / OAM 访问阻塞（VRAM mode 3、OAM mode 2/3），OAM DMA 改为 640 T-cycle 逐字节搬运，期间 CPU 只能访问 HRAM
 - 测试：精灵 / 窗口 9 条用例；`dmg-acid2` 像素级比对；`mem_timing-2` 结果协议（`0xA000` 签名）
+- MBC2（0x05–0x06）：内置 512×4 位 RAM、地址 bit8 区分 RAM 使能 / ROM bank、高 4 位读出为 1
+- MBC3（0x0F–0x13）：7 位 ROM bank、RAM/RTC bank 选择、RTC 锁存、走秒 / halt / 进位、停机补算
+- MBC5（0x19–0x1E）：9 位 ROM bank（含 bank 0）、4 位 RAM bank
+- 存档快照 `getSaveData()` / `setSaveData()`：`GBS1` 格式（RAM + RTC + 时间戳），带电池卡带自动启用
+- Web 持久化：localStorage 每 2 秒 + 页面隐藏时写回，加载时恢复并按时间戳补算 RTC
 
 - pnpm workspace：`@gausszhou/gb`（无头核心）与 `@gausszhou/gb-web`（浏览器宿主），共享依赖走 catalog
 - core 的 tsconfig 不含 DOM lib：核心一旦引用 `document` / `AudioContext` 即编译失败

@@ -49,9 +49,9 @@ describe("MBC 工厂", () => {
     expect(createMBC(cartridge)).toBeInstanceOf(MBC1);
   });
 
-  it("计划中的类型给出明确报错", () => {
-    const cartridge = new Cartridge(buildRom({ cartridgeType: 0x05 }));
-    expect(() => createMBC(cartridge)).toThrow(/MBC2/);
+  it("尚未支持的类型给出明确报错", () => {
+    const cartridge = new Cartridge(buildRom({ cartridgeType: 0x20 })); // MBC6，未实现
+    expect(() => createMBC(cartridge)).toThrow(/未知的卡带类型/);
   });
 
   it("未知类型列出已支持的类型", () => {

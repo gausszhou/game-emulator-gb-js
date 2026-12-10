@@ -188,8 +188,10 @@
       合成 ROM + 公开用例
       > 状态：已完成。GDMA 立即搬完并按 8 µs/块暂停 CPU；HDMA 每个 HBlank 搬一块，
       > 支持取消与 VBK 交互；FF51–FF54 为只写寄存器。
-- [ ] **C5 CGB 音频细节**：PCM12 / PCM34 只读寄存器、CGB 下 wave RAM 访问语义、双速下的采样；
+- [x] **C5 CGB 音频细节**：PCM12 / PCM34 只读寄存器、CGB 下 wave RAM 访问语义、双速下的采样；
       cgb_sound 子集
+      > 状态：已完成。PCM12/PCM34 按声道数字输出实时计算；CGB 播放时 wave RAM 任意地址返回
+      > 当前字节、写入落在当前字节、断电也可访问；cgb_sound 通过 7/12（01/02/04/06/08/11/12）。
 - [ ] **C6 宿主与文档**：`.gbc` 载入、CGB 色彩渲染、机型标识、COMPATIBILITY / README /
       CONTEXT / ADR 更新
 

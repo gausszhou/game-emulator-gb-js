@@ -173,8 +173,10 @@
       （KEY0 / KEY1 / VBK / SVBK / BCPS / BCPD / OCPS / OCPD / OPRI / PCM）、VRAM 2 bank、
       WRAM 8 bank、0x900 启动 ROM、CGB 后置状态
       > 状态：已完成。新增 21 条 CGB 单测（机型路由、bank 切换、调色板、启动 ROM、后置状态）。
-- [ ] **C1 DMG 兼容模式 + 双缓冲输出**：CGB 机型跑 DMG 卡带仍逐像素等于 dmg-acid2；
+- [x] **C1 DMG 兼容模式 + 双缓冲输出**：CGB 机型跑 DMG 卡带仍逐像素等于 dmg-acid2；
       新增 BGR555 `rgbBuffer`，Web 端按机型选择渲染路径
+      > 状态：已完成。dmg-acid2 在 DMG / CGB 兼容模式 / 0x80 卡带三种组合下逐像素一致；
+      > CGB 模式已按 BG/OBJ 调色板 0 输出 BGR555（逐瓦片调色板留到 C2）。
 - [ ] **C2 CGB 色彩渲染**：瓦片属性（bank / X/Y 翻转 / 调色板 / 优先级）、8 组 BG 与 OBJ 调色板、
       OPRI、LCDC bit0 语义；cgb-acid2 逐像素通过
 - [ ] **C3 双速模式**：STOP + KEY1 切换（2050 T-cycle 延迟）、CPU 时钟域 2×、DIV / APU / PPU

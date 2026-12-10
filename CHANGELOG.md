@@ -68,6 +68,11 @@
 - CGB 内存：VRAM 2 bank（`0xFF4F`）、WRAM 8 bank（`0xFF70`，含回显镜像）、0x900 字节启动 ROM
 - 新增 21 条 CGB 单测：机型路由、bank 隔离、调色板读写、启动 ROM 映射与后置寄存器
 
+- CGB 双缓冲输出（C1）：PPU 新增 BGR555 `rgbBuffer`，CGB 模式按 BG/OBJ 调色板 0 上色
+- Web：`Screen.renderColor()` 按机型渲染 CGB 颜色，`Player` 在 `cgbMode` 时走 rgbBuffer
+- dmg-acid2 增加 CGB 兼容模式（含 0x80 卡带）逐像素回归
+- 新增 9 条测试：CGB 颜色输出、dmg-acid2 双机型、BGR555 转换、Player CGB 渲染路径
+
 ### Fixed 修复
 
 - APU 扫频：补上影子频率副本、trigger 时的溢出检查（shift = 0 不计算）、period = 0 按 8 重装、

@@ -21,9 +21,10 @@
 
 按影响从大到小排列：
 
-1. **CGB 支持进行中** —— C0 骨架已完成：`{ model: "cgb" }`、`0x80/0xC0` 卡带路由、
-   VRAM 双 bank、8 组 WRAM bank、CGB 寄存器与 0x900 启动 ROM。CGB 色彩渲染、双速与 HDMA
-   仍在阶段 7（C1–C6）实现中；DMG 机型仍会拒绝 `0xC0` 卡带。（ADR-0005）
+1. **CGB 支持进行中** —— C0–C1 已完成：`{ model: "cgb" }`、`0x80/0xC0` 卡带路由、
+   VRAM 双 bank、8 组 WRAM bank、CGB 寄存器与 0x900 启动 ROM；DMG 卡带在 CGB 机型上
+   按兼容模式渲染（dmg-acid2 逐像素一致），并新增 BGR555 `rgbBuffer`。
+   逐瓦片调色板/属性、双速与 HDMA 仍在阶段 7（C2–C6）实现中；DMG 机型仍会拒绝 `0xC0` 卡带。（ADR-0005）
 2. **默认不跑启动 ROM** —— 直接写后置寄存器状态，因此没有开机 logo 与启动音。
    可用 `GameBoy.loadBootROM()` 传入自备的 256 字节镜像。（ADR-0003）
 3. **同一扫描线内部修改 SCX / SCY 不会回写已画出的像素** —— 渲染是逐行合成，

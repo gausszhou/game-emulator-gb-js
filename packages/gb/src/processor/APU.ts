@@ -293,6 +293,9 @@ export class APU {
 
   sampleRate = 48000;
 
+  /** 硬件是否为 CGB：CGB 的 wave RAM 在 CH3 播放时仍可读写。 */
+  cgb = false;
+
   private readonly channel1 = new SquareChannel(true);
   private readonly channel2 = new SquareChannel(false);
   private readonly channel3 = new WaveChannel();
@@ -428,13 +431,31 @@ export class APU {
     this.frameStep = (step + 1) & 7;
   }
 
+  /** CGB 播放时 wave RAM 的「当前字节」下标（相对 registers）。 */
+  private waveRamIndex(): number {
+    return 0x20 + ((this.channel3.position >> 1) & 15);
+  }
+
+  /** PCM12（0xFF76）：CH1 / CH2 的 4 位数字输出。 */
+  pcm12(): number {
+    return (this.channel1.output() & 0x0f) | ((this.channel2.output() & 0x0f) << 4);
+  }
+
+  /** PCM34（0xFF77）：CH3 / CH4 的 4 位数字输出。 */
+  pcm34(): number {
+    const waveRam = this.registers.subarray(0x20, 0x30);
+    return (this.channel3.output(waveRam) & 0x0f) | ((this.channel4.output() & 0x0f) << 4);
+  }
+
   readRegister(address: number): number {
     const index = address - 0xff10;
     if (index < 0 || index >= this.registers.length) return 0xff;
 
     if (address >= 0xff30) {
+      // CGB：CH3 播放时任意地址都返回当前播放的字节
+      if (this.cgb && this.channel3.enabled) return this.registers[this.waveRamIndex()] ?? 0xff;
       // DMG：CH3 正在播放时，非同周期的 wave RAM 访问返回 0xFF
-      if (this.channel3.enabled) return 0xff;
+      if (!this.cgb && this.channel3.enabled) return 0xff;
       return this.registers[index] ?? 0xff;
     }
     if (address === 0xff26) {
@@ -456,9 +477,13 @@ export class APU {
     const index = address - 0xff10;
     if (index < 0 || index >= this.registers.length) return;
 
-    // CH3 播放时 wave RAM 写入被忽略（DMG）
+    // Wave RAM 始终可写（电源关也一样）；CGB 播放时写到当前字节，DMG 忽略
     if (address >= 0xff30) {
-      if (this.channel3.enabled) return;
+      if (this.cgb && this.channel3.enabled) {
+        this.registers[this.waveRamIndex()] = value;
+        return;
+      }
+      if (!this.cgb && this.channel3.enabled) return;
       this.registers[index] = value;
       return;
     }
@@ -468,8 +493,9 @@ export class APU {
       return;
     }
 
-    // 电源关时其余寄存器忽略写入；DMG 的长度寄存器是例外
+    // 电源关时其余寄存器只读；只有 DMG 的长度寄存器例外
     if (!this.powered) {
+      if (this.cgb) return;
       if (address === 0xff11) this.channel1.lengthCounter = 64 - (value & 0x3f);
       else if (address === 0xff16) this.channel2.lengthCounter = 64 - (value & 0x3f);
       else if (address === 0xff1b) this.channel3.lengthCounter = 256 - value;

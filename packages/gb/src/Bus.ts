@@ -66,9 +66,6 @@ export class Bus {
   hdmaActive = false;
   /** GDMA 期间 CPU 的剩余暂停 T-cycle。 */
   vdmaPauseCycles = 0;
-  /** PCM12 / PCM34：声道采样快照，C0 先置 0。 */
-  pcm12 = 0;
-  pcm34 = 0;
   /** FF72–FF75 未文档化寄存器。 */
   private io72 = 0;
   private io73 = 0;
@@ -154,8 +151,6 @@ export class Bus {
     this.hdmaLength = 0;
     this.hdmaActive = false;
     this.vdmaPauseCycles = 0;
-    this.pcm12 = 0;
-    this.pcm34 = 0;
     this.io72 = 0;
     this.io73 = 0;
     this.io74 = 0;
@@ -337,8 +332,8 @@ export class Bus {
     if (address === 0xff73) return this.model === "cgb" ? this.io73 : 0xff;
     if (address === 0xff74) return this.cgbMode ? this.io74 : 0xff;
     if (address === 0xff75) return this.model === "cgb" ? this.io75 | 0x8f : 0xff;
-    if (address === 0xff76) return this.cgbMode ? this.pcm12 : 0xff;
-    if (address === 0xff77) return this.cgbMode ? this.pcm34 : 0xff;
+    if (address === 0xff76) return this.cgbMode ? this.apu.pcm12() : 0xff;
+    if (address === 0xff77) return this.cgbMode ? this.apu.pcm34() : 0xff;
     if (address === 0xff50) return this.bootRomEnabled ? 0x00 : 0x01;
     return 0xff;
   }

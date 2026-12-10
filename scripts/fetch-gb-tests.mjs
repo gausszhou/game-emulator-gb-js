@@ -20,13 +20,14 @@ const ZIP_SHA256 = "b9a9d7a1075aa35a3d07c07c34974048672d8520dca9e07a50178f5860c3
 const DEST = ".tmp/gb-tests";
 const MANIFEST = join(DEST, ".manifest.json");
 
-/** 只解压这几组套件；cgb_sound 与 mooneye 的 CGB 用例在后续里程碑再加。 */
+/** 只解压这几组套件；mooneye 的 CGB 用例在需要时再加。 */
 const WANTED_PREFIXES = [
   "blargg/cpu_instrs/",
   "blargg/instr_timing/",
   "blargg/mem_timing/",
   "blargg/mem_timing-2/",
   "blargg/dmg_sound/",
+  "blargg/cgb_sound/",
   "blargg/interrupt_time/",
   "dmg-acid2/",
 ];

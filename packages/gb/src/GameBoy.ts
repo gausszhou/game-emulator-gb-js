@@ -43,6 +43,7 @@ export class GameBoy {
     this.ppu = new PPU();
     this.ppu.cgb = this.model === "cgb";
     this.apu = new APU();
+    this.apu.cgb = this.model === "cgb";
     this.timer = new Timer();
     this.joypad = new Joypad();
     this.bus = new Bus(this.ppu, this.apu, this.timer, this.joypad);

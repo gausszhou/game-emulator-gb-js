@@ -289,3 +289,48 @@ describe("CGB 颜色输出", () => {
     expect(ppu.frameBuffer[0]).toBe(0);
   });
 });
+
+describe("CGB 音频寄存器", () => {
+  it("PCM12 / PCM34 返回 4 位数字输出", () => {
+    const gameBoy = cgbMachine(0xc0);
+    const apu = gameBoy.apu;
+    apu.writeRegister(0xff12, 0xf0); // CH1：音量 15，DAC 开
+    apu.writeRegister(0xff11, 0x80); // duty 2（0b10000111）
+    apu.writeRegister(0xff14, 0x80); // trigger
+
+    expect(gameBoy.bus.read(0xff76) & 0x0f).toBe(0x0f);
+    expect(gameBoy.bus.read(0xff76) >> 4).toBe(0x00);
+  });
+
+  it("DMG 机型 PCM 寄存器读 0xFF", () => {
+    const gameBoy = new GameBoy();
+    gameBoy.loadROM(buildRom());
+    expect(gameBoy.bus.read(0xff76)).toBe(0xff);
+    expect(gameBoy.bus.read(0xff77)).toBe(0xff);
+  });
+
+  it("CGB 播放时任意地址返回当前 wave 字节", () => {
+    const gameBoy = cgbMachine(0xc0);
+    const bus = gameBoy.bus;
+    for (let index = 0; index < 16; index++) bus.poke(0xff30 + index, 0xa0 + index);
+
+    const apu = gameBoy.apu;
+    apu.writeRegister(0xff1a, 0x80); // DAC 开
+    apu.writeRegister(0xff1c, 0x20); // 100%
+    apu.writeRegister(0xff1d, 0x00);
+    apu.writeRegister(0xff1e, 0x80); // trigger：position = 0
+
+    expect(bus.read(0xff30)).toBe(0xa0);
+    expect(bus.read(0xff35)).toBe(0xa0);
+  });
+
+  it("DMG 播放时 wave RAM 读 0xFF", () => {
+    const gameBoy = new GameBoy();
+    gameBoy.loadROM(buildRom());
+    const apu = gameBoy.apu;
+    apu.writeRegister(0xff1a, 0x80);
+    apu.writeRegister(0xff1c, 0x20);
+    apu.writeRegister(0xff1e, 0x80);
+    expect(gameBoy.bus.read(0xff30)).toBe(0xff);
+  });
+});

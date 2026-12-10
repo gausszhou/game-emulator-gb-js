@@ -33,6 +33,10 @@
 - MBC5（0x19–0x1E）：9 位 ROM bank（含 bank 0）、4 位 RAM bank
 - 存档快照 `getSaveData()` / `setSaveData()`：`GBS1` 格式（RAM + RTC + 时间戳），带电池卡带自动启用
 - Web 持久化：localStorage 每 2 秒 + 页面隐藏时写回，加载时恢复并按时间戳补算 RTC
+- APU 四声道：方波 ×2（占空比 / 包络 / 扫频 / 长度）、wave（32 步波形表 / 音量档位）、noise（15/7 位 LFSR）
+- 帧序列器 512 Hz（长度 256 Hz、扫频 128 Hz、包络 64 Hz），混音按采样边界分块推进
+- 输出一阶高通去直流；`drainSamples()` 交给宿主 AudioWorklet 环形缓冲
+- 测试：方波频率 440.2 Hz（误差 0.05%）、占空比、包络、长度、wave、noise、静音
 
 - pnpm workspace：`@gausszhou/gb`（无头核心）与 `@gausszhou/gb-web`（浏览器宿主），共享依赖走 catalog
 - core 的 tsconfig 不含 DOM lib：核心一旦引用 `document` / `AudioContext` 即编译失败

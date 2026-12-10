@@ -78,6 +78,10 @@
 - cgb-acid2 逐像素验收；ROM 与参考图加入 `scripts/fetch-gb-tests.mjs`（钉版本与 sha256）
 - PNG 解码器支持调色板 / RGB PNG，用于 CGB 参考图
 
+- CGB 双速模式（C3）：STOP + KEY1 切换、CPU 暂停 2050 M-cycle、CPU 与 PPU/APU/DIV 时钟域分离
+- 双速下 OAM DMA 按 CPU 周期计时，实时耗时自然减半
+- 新增 6 条双速测试：切换/切回、KEY1 读值、帧周期约 2×、DIV 计数减半、DMG STOP 不变
+
 ### Fixed 修复
 
 - APU 扫频：补上影子频率副本、trigger 时的溢出检查（shift = 0 不计算）、period = 0 按 8 重装、

@@ -32,8 +32,8 @@
 
 ### 1.1 卡带与总线 · P0
 
-- [ ] 解析卡带头（logo / 标题 / CGB 标志 / 类型 / ROM 大小 / RAM 大小 / 校验和），logo 与校验和只警告不拒绝
-- [ ] `Cartridge` 拆分 ROM / RAM / RTC 状态
+- [x] 解析卡带头（logo / 标题 / CGB 标志 / 类型 / ROM 大小 / RAM 大小 / 校验和），logo 与校验和只警告不拒绝
+- [x] `Cartridge` 拆分 ROM / RAM；RTC 状态放在 MBC3 内部（`device/RTC.ts`），避免无 RTC 的卡带也背一份状态
 - [x] MBC 工厂 + MBC0（无 bank 切换），不支持的类型加载时报错并列出已支持编号
 - [x] `Bus` 地址映射：Boot ROM 窗口、ROM 0x0000–0x7FFF、VRAM、外部 RAM、WRAM 与 Echo、OAM、HRAM、I/O、IE/IF；未映射读 `0xFF`
 

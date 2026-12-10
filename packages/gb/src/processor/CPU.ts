@@ -156,6 +156,14 @@ export class CPU {
       return this.bus.cycles - start;
     }
 
+    // 双速切换：STOP 之后 CPU 暂停 2050 M-cycle，期间不执行指令
+    if (this.bus.speedSwitchCycles > 0) {
+      const cycles = Math.min(4, this.bus.speedSwitchCycles);
+      this.bus.speedSwitchCycles -= cycles;
+      this.bus.tick(cycles);
+      return this.bus.cycles - start;
+    }
+
     if (this.stopped) {
       this.bus.tick(4);
       if (this.bus.joypad.state !== 0) this.stopped = false;
@@ -373,9 +381,9 @@ export class CPU {
         return;
       }
 
-      case 0x10: // STOP：吞掉填充字节并停机，等按键唤醒；总共 4 T-cycle
+      case 0x10: // STOP：吞掉填充字节；CGB 上可切换双速，否则等按键唤醒
         this.pc = (this.pc + 1) & 0xffff;
-        this.stopped = true;
+        if (!this.bus.requestSpeedSwitch()) this.stopped = true;
         return;
 
       case 0x18: // JR e

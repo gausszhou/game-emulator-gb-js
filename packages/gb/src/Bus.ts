@@ -51,6 +51,10 @@ export class Bus {
   key0 = 0;
   /** KEY1（0xFF4D）bit0：切换双速的预备位。 */
   key1 = 0;
+  /** STOP 切换双速时的 CPU 暂停剩余 T-cycle（2050 M-cycle = 8200 T-cycle）。 */
+  speedSwitchCycles = 0;
+  /** 双速下 CPU 与硬件时钟的余数（硬件每 2 个 CPU 周期走 1 个）。 */
+  private speedRemainder = 0;
   /** KEY1 bit7：当前是否处于双速模式。 */
   doubleSpeed = false;
   /** HDMA 源地址（0xFF51 / 0xFF52）。 */
@@ -139,6 +143,8 @@ export class Bus {
     this.key0 = this.model === "cgb" ? (this.cgbMode ? 0x00 : 0x80) : 0x00;
     this.key1 = 0;
     this.doubleSpeed = false;
+    this.speedSwitchCycles = 0;
+    this.speedRemainder = 0;
     this.hdmaSource = 0;
     this.hdmaDest = 0;
     this.hdmaLength = 0x800;
@@ -200,11 +206,34 @@ export class Bus {
 
   tick(cycles: number): void {
     this.cycles += cycles;
+    // OAM DMA 在双速下也「快一倍」：按 CPU 周期计时，实时耗时自然减半
     this.advanceDma(cycles);
-    this.mbc?.tick(cycles);
-    this.ppu.step(cycles);
-    this.timer.step(cycles);
-    this.apu.tick(cycles);
+
+    let hardwareCycles = cycles;
+    if (this.doubleSpeed) {
+      const total = cycles + this.speedRemainder;
+      hardwareCycles = total >> 1;
+      this.speedRemainder = total & 1;
+    }
+
+    this.mbc?.tick(hardwareCycles);
+    this.ppu.step(hardwareCycles);
+    this.timer.step(hardwareCycles);
+    this.apu.tick(hardwareCycles);
+  }
+
+  /**
+   * STOP 触发双速切换：只有 CGB 模式且 KEY1 bit0 已置位时生效。
+   *
+   * 切换后 CPU 暂停 8200 T-cycle（2050 M-cycle），由 CPU 的暂停分支倒计时。
+   */
+  requestSpeedSwitch(): boolean {
+    if (!this.cgbMode || (this.key1 & 0x01) === 0) return false;
+    this.key1 = 0;
+    this.doubleSpeed = !this.doubleSpeed;
+    this.speedRemainder = 0;
+    this.speedSwitchCycles = 8200;
+    return true;
   }
 
   /** 不推进时间的读。 */

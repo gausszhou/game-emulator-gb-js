@@ -54,3 +54,32 @@ describe("GameBoy 存档 API", () => {
     expect(new Cartridge(buildRom()).header.battery).toBe(false);
   });
 });
+
+describe(".sav 导入导出", () => {
+  it("导出电池 RAM 并能导入到新实例", () => {
+    const rom = buildRom({ cartridgeType: 0x03, ramSizeByte: 0x02 });
+    const gb = new GameBoy();
+    gb.loadROM(rom);
+    gb.mbc?.write(0x0000, 0x0a);
+    gb.mbc?.writeRAM(0xa000, 0x42);
+
+    const sav = gb.exportSaveRam();
+    expect(sav?.length).toBe(0x2000);
+
+    const other = new GameBoy();
+    other.loadROM(rom);
+    other.importSaveRam(sav as Uint8Array);
+    other.mbc?.write(0x0000, 0x0a);
+
+    expect(other.mbc?.readRAM(0xa000)).toBe(0x42);
+  });
+
+  it("MBC2 导出内部 512 字节", () => {
+    const gb = new GameBoy();
+    gb.loadROM(buildRom({ cartridgeType: 0x05, romSizeByte: 0x01 }));
+    gb.mbc?.write(0x0000, 0x0a);
+    gb.mbc?.writeRAM(0xa000, 0x07);
+
+    expect(gb.exportSaveRam()?.length).toBe(512);
+  });
+});

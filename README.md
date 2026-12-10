@@ -2,9 +2,10 @@
 
 用 TypeScript + Vite 从零手写的 Game Boy（DMG / 初代黑白机）模拟器，组织为 pnpm workspace。
 
-> 当前进度：**M5 已完成**（四声道 APU、帧序列器、混音与 AudioWorklet 输出）。
-> 下一步是 M6：暂停/重置/快进、性能面板、移动端触屏与 `.sav` 导入导出。进度见 [ROADMAP.md](./ROADMAP.md)，
-> 兼容性见 [COMPATIBILITY.md](./COMPATIBILITY.md)，变更见 [CHANGELOG.md](./CHANGELOG.md)。
+> 当前进度：**M0–M6 全部完成**——CPU / PPU / APU / Timer / Joypad、MBC0/1/2/3/5、
+> 电池存档与 `.sav` 导入导出、暂停 / 快进 / FPS 面板都已就绪。
+> 进度与验收记录见 [ROADMAP.md](./ROADMAP.md)，兼容性见 [COMPATIBILITY.md](./COMPATIBILITY.md)，
+> 变更见 [CHANGELOG.md](./CHANGELOG.md)。
 
 本仓库不附带任何商业 ROM。测试用的公开 ROM 由脚本按固定版本下载到 `.tmp/`。
 

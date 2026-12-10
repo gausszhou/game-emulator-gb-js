@@ -30,6 +30,12 @@ const demoButton = requireElement<HTMLButtonElement>("[data-demo]");
 const soundInput = requireElement<HTMLInputElement>("[data-sound]");
 const statusLine = requireElement("[data-status]");
 const picker = requireElement<HTMLInputElement>("#picker");
+const pauseButton = requireElement<HTMLButtonElement>("[data-pause]");
+const speedButton = requireElement<HTMLButtonElement>("[data-speed]");
+const exportButton = requireElement<HTMLButtonElement>("[data-export]");
+const importButton = requireElement<HTMLButtonElement>("[data-import]");
+const savPicker = requireElement<HTMLInputElement>("#sav-picker");
+const fpsLine = requireElement<HTMLElement>("[data-fps]");
 
 /** 屏幕上的实体按键 → 核心按键位。 */
 const BUTTONS: Readonly<Record<string, number>> = {
@@ -100,6 +106,16 @@ function syncUi(): void {
   led.classList.toggle("is-on", powered);
   resetButton.disabled = cartridge === null;
 
+  pauseButton.disabled = !powered;
+  pauseButton.textContent = player.isPaused ? "继续" : "暂停";
+  pauseButton.classList.toggle("is-active", player.isPaused);
+  speedButton.disabled = !powered;
+  speedButton.textContent = `${player.speedValue}×`;
+  speedButton.classList.toggle("is-active", player.speedValue > 1);
+  exportButton.disabled = cartridge === null;
+  importButton.disabled = cartridge === null;
+  fpsLine.hidden = !powered;
+
   idle.hidden = powered;
   if (!powered) {
     idleTitle.textContent = cartridge ? "NO SIGNAL" : "INSERT CARTRIDGE";
@@ -116,6 +132,60 @@ function syncUi(): void {
     setStatus(
       `${cartridge.name} · ${(cartridge.bytes.byteLength / 1024).toFixed(1)} KB${title}`,
     );
+  }
+}
+
+function togglePause(): void {
+  if (!powered) return;
+  if (player.isPaused) player.resume();
+  else player.pause();
+  syncUi();
+}
+
+function cycleSpeed(): void {
+  if (!powered) return;
+  player.setSpeed((player.speedValue % 3) + 1);
+  syncUi();
+  setStatus(`快进 ${player.speedValue}×`);
+}
+
+function resetGame(): void {
+  if (!cartridge) return;
+  gameBoy.reset();
+  screen.clear();
+  syncUi();
+  powerOn();
+}
+
+/** 把电池 RAM 下载成 `.sav`。 */
+function downloadSave(): void {
+  if (!cartridge) return;
+  const data = gameBoy.exportSaveRam();
+  if (!data || data.length === 0) {
+    setStatus("这张卡带没有电池存档", true);
+    return;
+  }
+
+  const buffer = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer;
+  const blob = new Blob([buffer], { type: "application/octet-stream" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = `${cartridge.name.replace(/\.(gb|gbc)$/i, "")}.sav`;
+  anchor.click();
+  URL.revokeObjectURL(url);
+  setStatus(`已导出 .sav（${data.length} 字节）`);
+}
+
+async function importSave(file: File): Promise<void> {
+  if (!cartridge) return;
+
+  try {
+    gameBoy.importSaveRam(new Uint8Array(await file.arrayBuffer()));
+    persistSave();
+    setStatus(`已导入 .sav：${file.name}`);
+  } catch (error) {
+    setStatus(`无法导入：${error instanceof Error ? error.message : String(error)}`, true);
   }
 }
 
@@ -200,14 +270,22 @@ powerButton.addEventListener("click", () => {
   else powerOn();
 });
 
-resetButton.addEventListener("click", () => {
-  if (!cartridge) return;
+resetButton.addEventListener("click", resetGame);
 
-  gameBoy.reset();
-  screen.clear();
-  syncUi();
-  powerOn();
+pauseButton.addEventListener("click", togglePause);
+speedButton.addEventListener("click", cycleSpeed);
+exportButton.addEventListener("click", downloadSave);
+
+importButton.addEventListener("click", () => savPicker.click());
+savPicker.addEventListener("change", () => {
+  const file = savPicker.files?.[0];
+  if (file) void importSave(file);
+  savPicker.value = "";
 });
+
+player.onStats = ({ fps, speed }) => {
+  fpsLine.textContent = `${fps.toFixed(0)} FPS · ${speed}×`;
+};
 
 soundInput.addEventListener("change", () => {
   audio.muted = !soundInput.checked;
@@ -259,6 +337,20 @@ window.addEventListener("drop", (event) => {
 
 window.addEventListener("pointerdown", () => void startAudio(), { once: true });
 window.addEventListener("keydown", () => void startAudio(), { once: true });
+
+// 播放控制快捷键
+window.addEventListener("keydown", (event) => {
+  if (event.target instanceof HTMLInputElement) return;
+
+  if (event.code === "Space") {
+    event.preventDefault();
+    togglePause();
+  } else if (event.key === "r" || event.key === "R") {
+    resetGame();
+  } else if (event.key === "f" || event.key === "F") {
+    cycleSpeed();
+  }
+});
 
 // 页面隐藏 / 关闭前写回，避免丢最后两秒的进度
 document.addEventListener("visibilitychange", () => {

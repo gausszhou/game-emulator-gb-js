@@ -146,15 +146,20 @@
 
 ---
 
-## 阶段 6：体验与工程化
+## 阶段 6：体验与工程化（已完成）
 
-- [ ] 暂停 / 重置 / 快进（2× / 3×）
-- [ ] 帧率与性能面板 · P2
-- [ ] 移动端触屏方向键 · P2
-- [ ] `.sav` 导入 / 导出 · P2
-- [ ] GitHub Pages 自动部署：`vite build --mode pages`，base `/game-emulator-gb-js/`
-- [ ] 单测覆盖 CPU / PPU / Timer / MBC / APU / 存档
-- [ ] `CHANGELOG.md` 按 Keep a Changelog 维护
+- [x] 暂停 / 重置 / 快进（2× / 3×）
+- [x] 帧率与性能面板 · P2
+- [x] 移动端触屏方向键 · P2
+- [x] `.sav` 导入 / 导出 · P2
+- [x] GitHub Pages 自动部署：`vite build --mode pages`，base `/game-emulator-gb-js/`
+- [x] 单测覆盖 CPU / PPU / Timer / MBC / APU / 存档
+- [x] `CHANGELOG.md` 按 Keep a Changelog 维护
+
+> 状态：**已完成**。播放器支持暂停 / 继续 / 1×–3× 快进，每半秒汇报帧率；
+> 界面加了播放控制、FPS、`.sav` 导入导出与快捷键（空格 / R / F）；
+> 触屏按键加了 `touch-action: none`，长按不会触发浏览器手势。
+> 浏览器端用 CDP 实测：暂停切到「继续」、快进 3× 时 FPS 显示 180 FPS · 3×。
 
 ---
 
@@ -168,7 +173,7 @@
 | M3 | PPU 完整（dmg-acid2 + mem_timing） | ✅ 完成 |
 | M4 | MBC 1/2/3/5 + 存档 | ✅ 完成 |
 | M5 | APU 音频 | ✅ 完成 |
-| M6 | 体验与工程化 | ⬜ 待办 |
+| M6 | 体验与工程化 | ✅ 完成 |
 
 ## 决策记录
 
@@ -181,10 +186,10 @@
 
 ## 测试基础设施
 
-- [ ] 统一 driver：`runUntil(rom, { sentinel, maxFrames })`，命中哨兵（`0x40 LD B,B`）或超时后返回快照
-- [ ] blargg 协议：读 `0xA000` 状态字节（`0x80` 运行中 / `0x00` 通过 / 其他为错误码）
-- [ ] dmg-acid2 协议：色号映射为 `0x00 / 0x55 / 0xAA / 0xFF` 后与参考 PNG 逐像素比对（devDependency：`pngjs`）
-- [ ] mooneye 协议：哨兵停下后读寄存器（P1，先留接口）
+- [x] 统一 driver：`runUntil(rom, { sentinel, maxFrames })`，命中哨兵（`0x40 LD B,B`）或超时后返回快照
+- [x] blargg 协议：串口文本 + `0xA000` 状态字节（`0x80` 运行中 / `0x00` 通过 / 其他为错误码）
+- [x] dmg-acid2 协议：色号映射为 `0x00 / 0x55 / 0xAA / 0xFF` 后与参考 PNG 逐像素比对（自写 2-bit 灰度 PNG 解码，未引入依赖）
+- [x] mooneye 协议：哨兵停下后读寄存器（`readMooneyeResult`，先留接口）
 
 ## 已知偏差（将写入 COMPATIBILITY.md）
 

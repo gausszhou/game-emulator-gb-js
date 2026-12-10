@@ -37,6 +37,10 @@
 - 帧序列器 512 Hz（长度 256 Hz、扫频 128 Hz、包络 64 Hz），混音按采样边界分块推进
 - 输出一阶高通去直流；`drainSamples()` 交给宿主 AudioWorklet 环形缓冲
 - 测试：方波频率 440.2 Hz（误差 0.05%）、占空比、包络、长度、wave、noise、静音
+- 播放控制：暂停 / 继续 / 1×–3× 快进，每半秒汇报帧率；空格 / R / F 快捷键
+- `.sav` 导入导出：`GameBoy.exportSaveRam()` / `importSaveRam()`，MBC2 走内部 512 字节
+- 界面：FPS 面板、播放控制按钮、`.sav` 按钮；触屏按键加 `touch-action: none`
+- 测试基础设施：统一 `runUntil` 驱动、mooneye 结果接口
 
 - pnpm workspace：`@gausszhou/gb`（无头核心）与 `@gausszhou/gb-web`（浏览器宿主），共享依赖走 catalog
 - core 的 tsconfig 不含 DOM lib：核心一旦引用 `document` / `AudioContext` 即编译失败

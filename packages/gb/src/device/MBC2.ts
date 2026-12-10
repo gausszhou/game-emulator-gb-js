@@ -46,6 +46,14 @@ export class MBC2 extends MBC {
     this.internalRam[address & 0x1ff] = value & 0x0f;
   }
 
+  override getBatteryRam(): Uint8Array {
+    return this.internalRam;
+  }
+
+  override setBatteryRam(data: Uint8Array): void {
+    restoreRam(this.internalRam, data);
+  }
+
   override getSaveData(now = Date.now()): Uint8Array {
     return encodeSave({ ram: this.internalRam, rtc: null, timestamp: now });
   }

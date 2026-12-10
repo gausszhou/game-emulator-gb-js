@@ -72,8 +72,18 @@
           </label>
         </div>
 
+        <div class="deck__actions">
+          <button class="btn" type="button" data-pause disabled>暂停</button>
+          <button class="btn" type="button" data-speed disabled>1×</button>
+          <button class="btn" type="button" data-export disabled>导出 .sav</button>
+          <button class="btn" type="button" data-import disabled>导入 .sav</button>
+        </div>
+
         <p class="status" data-status role="status">等待插入卡带</p>
-        <p class="keys">↑ ↓ ← → · Z = A · X = B · Enter = START · Shift = SELECT</p>
+        <p class="fps" data-fps hidden></p>
+        <p class="keys">↑ ↓ ← → · Z = A · X = B · Enter = START · Shift = SELECT<br />空格 = 暂停 · R = 重置 · F = 快进</p>
+
+        <input id="sav-picker" class="picker" type="file" accept=".sav" />
 
         <input id="picker" class="picker" type="file" accept=".gb,.gbc" />
       </section>

@@ -93,6 +93,17 @@ export class GameBoy {
     return this.mbc ? this.mbc.getSaveData(now) : null;
   }
 
+  /** 导出电池 RAM（`.sav` 文件的内容）；没有卡带时返回 null。 */
+  exportSaveRam(): Uint8Array | null {
+    return this.mbc ? this.mbc.getBatteryRam().slice() : null;
+  }
+
+  /** 导入 `.sav` 的电池 RAM；数据长度不匹配时按较小者拷贝。 */
+  importSaveRam(data: Uint8Array): void {
+    if (!this.mbc) throw new Error("还没有插入卡带");
+    this.mbc.setBatteryRam(data);
+  }
+
   /** 恢复存档快照；格式不对会抛错，由宿主决定怎么提示。 */
   setSaveData(data: Uint8Array, now = Date.now()): void {
     if (!this.mbc) throw new Error("还没有插入卡带");

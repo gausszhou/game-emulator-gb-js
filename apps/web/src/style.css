@@ -422,3 +422,29 @@ body {
     grid-template-rows: repeat(3, 30px);
   }
 }
+
+/* ---------- 播放控制 ---------- */
+
+.fps {
+  margin: 0;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.btn.is-active {
+  border-color: var(--dmg-accent);
+  color: #fff;
+  background: linear-gradient(180deg, var(--dmg-accent), var(--dmg-accent-dark));
+}
+
+/* 触屏按键：避免长按选中文字 / 触发浏览器手势 */
+.dpad__btn,
+.ab__btn,
+.pill {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}

@@ -40,6 +40,16 @@ export abstract class MBC {
     return encodeSave({ ram: this.cartridge.ram, rtc: null, timestamp: now });
   }
 
+  /** 电池 RAM 的原始字节，供 `.sav` 导出。 */
+  getBatteryRam(): Uint8Array {
+    return this.cartridge.ram;
+  }
+
+  /** 从 `.sav` 导入电池 RAM；长度不匹配时按较小者拷贝。 */
+  setBatteryRam(data: Uint8Array): void {
+    restoreRam(this.cartridge.ram, data);
+  }
+
   /** 从快照恢复；默认只恢复外部 RAM。 */
   setSaveData(data: Uint8Array, _now = Date.now()): void {
     const snapshot = decodeSave(data);

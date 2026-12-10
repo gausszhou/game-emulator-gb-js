@@ -256,6 +256,7 @@ export class PPU {
 
       this.bgIndexLine[x] = colorIndex;
       this.frameBuffer[base + x] = (this.bgp >> (colorIndex * 2)) & 0x03;
+      if (this.cgbMode) this.rgbBuffer[base + x] = this.paletteColor(this.bgPalettes, 0, colorIndex);
     }
 
     // 窗口行计数只在窗口真正显示的行上前进
@@ -329,12 +330,19 @@ export class PPU {
         if ((flags & 0x80) !== 0 && this.bgIndexLine[x] !== 0) continue; // 躲在背景后面
 
         this.frameBuffer[base + x] = (palette >> (colorIndex * 2)) & 0x03;
+        if (this.cgbMode) this.rgbBuffer[base + x] = this.paletteColor(this.objPalettes, 0, colorIndex);
         this.spriteMask[x] = 1;
       }
     }
   }
 
   // ---------------------------------------------------------------- 调色板
+
+  /** 从 CGB 调色板取一个 BGR555 颜色；palette 0–7，colorIndex 0–3。 */
+  private paletteColor(palettes: Uint8Array, palette: number, colorIndex: number): number {
+    const offset = (palette * 4 + colorIndex) * 2;
+    return palettes[offset] | (palettes[offset + 1] << 8);
+  }
 
   private readPaletteByte(palettes: Uint8Array, bg: boolean): number {
     if (!this.cgbMode) return 0xff;

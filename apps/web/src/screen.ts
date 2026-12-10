@@ -16,6 +16,23 @@ function toAbgr(rgb: number): number {
   return ((0xff << 24) | (blue << 16) | (green << 8) | red) >>> 0;
 }
 
+/** 5 位通道扩展到 8 位。 */
+function expand5(value: number): number {
+  return (value << 3) | (value >> 2);
+}
+
+/**
+ * CGB 的 BGR555 → 小端 RGBA。
+ *
+ * 位布局：0–4 R、5–9 G、10–14 B；最高位不用。
+ */
+export function bgr555ToAbgr(value: number): number {
+  const red = expand5(value & 0x1f);
+  const green = expand5((value >> 5) & 0x1f);
+  const blue = expand5((value >> 10) & 0x1f);
+  return ((0xff << 24) | (blue << 16) | (green << 8) | red) >>> 0;
+}
+
 export class Screen {
   readonly canvas: HTMLCanvasElement;
   readonly width = 160;
@@ -74,6 +91,19 @@ export class Screen {
       pixels[index] = colors[shades[index] & 0x03];
     }
 
+    this.present();
+  }
+
+  /** 提交一帧 CGB 颜色（160×144，BGR555）。 */
+  renderColor(rgb: Uint16Array): void {
+    const pixels = this.pixels;
+    for (let index = 0; index < pixels.length; index++) {
+      pixels[index] = bgr555ToAbgr(rgb[index] ?? 0);
+    }
+    this.present();
+  }
+
+  private present(): void {
     this.bufferCtx.putImageData(this.imageData, 0, 0);
     this.ctx.imageSmoothingEnabled = false;
     this.ctx.drawImage(this.buffer, 0, 0, this.width * this.scale, this.height * this.scale);

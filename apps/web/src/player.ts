@@ -123,7 +123,11 @@ export class Player {
       this.frames += 1;
     }
 
-    this.screen.render(this.gameBoy.frameBuffer);
+    if (this.gameBoy.cgbMode) {
+      this.screen.renderColor(this.gameBoy.rgbBuffer);
+    } else {
+      this.screen.render(this.gameBoy.frameBuffer);
+    }
     this.feedAudio();
 
     if (now - this.statsSince >= 500) {

@@ -21,7 +21,7 @@ function createPlayer(): {
   });
 
   const player = new Player(
-    { runFrame, apu: { drainSamples: () => new Float32Array(0) } } as never,
+    { runFrame, cgbMode: false, apu: { drainSamples: () => new Float32Array(0) } } as never,
     { render } as never,
     null,
   );
@@ -112,5 +112,38 @@ describe("Player", () => {
     expect(stats.length).toBe(1);
     expect(stats[0]?.fps).toBeGreaterThan(0);
     expect(stats[0]?.speed).toBe(1);
+  });
+});
+
+describe("Player CGB 渲染", () => {
+  it("CGB 模式走 rgbBuffer，DMG 路径不调用", () => {
+    const runFrame = vi.fn();
+    const render = vi.fn();
+    const renderColor = vi.fn();
+    const callbacks: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+      callbacks.push(callback);
+      return callbacks.length;
+    });
+    vi.stubGlobal("cancelAnimationFrame", () => {
+      callbacks.pop();
+    });
+
+    const rgb = new Uint16Array(160 * 144);
+    const player = new Player(
+      { runFrame, cgbMode: true, rgbBuffer: rgb, apu: { drainSamples: () => new Float32Array(0) } } as never,
+      { render, renderColor } as never,
+      null,
+    );
+
+    player.start();
+    now = 100;
+    const callback = callbacks.pop();
+    if (!callback) throw new Error("没有排队的帧回调");
+    callback(100);
+
+    expect(renderColor).toHaveBeenCalled();
+    expect(render).not.toHaveBeenCalled();
+    expect(renderColor.mock.calls[0]?.[0]).toBe(rgb);
   });
 });

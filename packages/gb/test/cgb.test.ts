@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { GameBoy } from "../src/index";
+import { GameBoy, PPU } from "../src/index";
 import { buildRom } from "./helpers/rom";
 
 /** 以 CGB 机型装载一张指定 header 标志的卡带。 */
@@ -236,5 +236,56 @@ describe("启动 ROM", () => {
   it("非法大小会抛错", () => {
     const gameBoy = new GameBoy();
     expect(() => gameBoy.loadBootROM(new Uint8Array(0x200))).toThrow(/启动 ROM/);
+  });
+});
+
+describe("CGB 颜色输出", () => {
+  it("CGB 模式下 rgbBuffer 用 BG 调色板 0 上色", () => {
+    const ppu = new PPU();
+    ppu.cgb = true;
+    ppu.cgbMode = true;
+    ppu.reset();
+    ppu.bgPalettes[0] = 0x34;
+    ppu.bgPalettes[1] = 0x12;
+    ppu.lcdc = 0x91;
+
+    for (let cycles = 0; cycles < 70224; cycles += 4) ppu.step(4);
+
+    expect(ppu.frameReady).toBe(true);
+    expect(ppu.rgbBuffer[0]).toBe(0x1234);
+  });
+
+  it("CGB 模式精灵使用 OBJ 调色板 0", () => {
+    const ppu = new PPU();
+    ppu.cgb = true;
+    ppu.cgbMode = true;
+    ppu.reset();
+    ppu.bgPalettes[0] = 0x00;
+    ppu.bgPalettes[1] = 0x00;
+    ppu.objPalettes[2] = 0x1f; // OBJ 颜色 1 = 红
+    ppu.objPalettes[3] = 0x00;
+    ppu.vram[0] = 0x80; // 图块 0 的第 0 个像素 = 颜色 1
+    ppu.oam[0] = 16; // Y：屏幕第 0 行
+    ppu.oam[1] = 8; // X：屏幕第 0 列
+    ppu.oam[2] = 0; // 图块 0
+    ppu.oam[3] = 0; // 调色板 0
+    ppu.lcdc = 0x93;
+
+    for (let cycles = 0; cycles < 70224; cycles += 4) ppu.step(4);
+
+    expect(ppu.rgbBuffer[0]).toBe(0x001f);
+  });
+
+  it("兼容模式不写 rgbBuffer，仍输出色号", () => {
+    const ppu = new PPU();
+    ppu.cgb = true;
+    ppu.cgbMode = false;
+    ppu.reset();
+    ppu.lcdc = 0x91;
+
+    for (let cycles = 0; cycles < 70224; cycles += 4) ppu.step(4);
+
+    expect(ppu.rgbBuffer[0]).toBe(0);
+    expect(ppu.frameBuffer[0]).toBe(0);
   });
 });

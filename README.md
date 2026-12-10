@@ -2,8 +2,8 @@
 
 用 TypeScript + Vite 从零手写的 Game Boy（DMG / 初代黑白机）模拟器，组织为 pnpm workspace。
 
-> 当前进度：**M2 已完成**（完整指令集与周期、中断语义、MBC1、串口测试协议；blargg `cpu_instrs` 11/11）。
-> 下一步是 M3：精灵、窗口与 `dmg-acid2`。进度见 [ROADMAP.md](./ROADMAP.md)，
+> 当前进度：**M3 已完成**（精灵、窗口、VRAM/OAM 访问阻塞、OAM DMA；`dmg-acid2` 像素级通过、blargg `mem_timing` / `mem_timing-2` 通过）。
+> 下一步是 M4：MBC2/3/5 与电池存档。进度见 [ROADMAP.md](./ROADMAP.md)，
 > 兼容性见 [COMPATIBILITY.md](./COMPATIBILITY.md)，变更见 [CHANGELOG.md](./CHANGELOG.md)。
 
 本仓库不附带任何商业 ROM。测试用的公开 ROM 由脚本按固定版本下载到 `.tmp/`。

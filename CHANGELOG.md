@@ -24,6 +24,10 @@
 - 未定义 opcode 按真机锁死（`CPU.locked`），不再抛错
 - HALT bug（IME=0 且中断挂起时后一条指令执行两次）与 STOP 停机/按键唤醒
 - blargg 执行器与验收用例：`cpu_instrs` 11/11、合并 ROM、`instr_timing`，以及顺带通过的 `mem_timing`（v1）
+- PPU 精灵层：OAM 扫描、每行 10 个上限、8×8 / 8×16、X/Y 翻转、X 优先级、BG 优先位、OBP0/OBP1、色 0 透明
+- PPU 窗口层：LCDC 位 5/6、WX/WY 起点、窗口行计数器
+- VRAM / OAM 访问阻塞（VRAM mode 3、OAM mode 2/3），OAM DMA 改为 640 T-cycle 逐字节搬运，期间 CPU 只能访问 HRAM
+- 测试：精灵 / 窗口 9 条用例；`dmg-acid2` 像素级比对；`mem_timing-2` 结果协议（`0xA000` 签名）
 
 - pnpm workspace：`@gausszhou/gb`（无头核心）与 `@gausszhou/gb-web`（浏览器宿主），共享依赖走 catalog
 - core 的 tsconfig 不含 DOM lib：核心一旦引用 `document` / `AudioContext` 即编译失败

@@ -21,11 +21,11 @@
 
 按影响从大到小排列：
 
-1. **CGB 支持进行中** —— C0–C4 已完成：`{ model: "cgb" }`、`0x80/0xC0` 卡带路由、
+1. **CGB 已支持（C0–C6）** —— `{ model: "cgb" }`、`0x80/0xC0` 卡带路由、
    VRAM 双 bank、8 组 WRAM bank、CGB 寄存器与 0x900 启动 ROM；DMG 卡带在 CGB 机型上
    按兼容模式渲染（dmg-acid2 逐像素一致）；CGB 色彩渲染通过 cgb-acid2（瓦片属性、
    8 组调色板、OPRI、LCDC 主优先级）；双速模式（STOP + KEY1）；HDMA / GDMA。
-   CGB 音频细节（PCM12/PCM34、wave RAM 语义）已完成，宿主选择仍在阶段 7（C6）。
+   CGB 音频（PCM12/PCM34、wave RAM 语义）与宿主机型选择已完成。
    DMG 机型仍会拒绝 `0xC0` 卡带。（ADR-0005）
    - 已知差异：双速切换的 2050 M-cycle 暂停期间 DIV/PPU 不冻结（真机会冻结 DIV）。
    - 已知差异：HDMA 每个 HBlank 搬一块时不额外暂停 CPU（真机会暂停约 8 M-cycle）。

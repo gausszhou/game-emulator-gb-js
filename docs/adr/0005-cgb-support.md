@@ -2,7 +2,7 @@
 
 ## Status
 
-proposed
+accepted（C0–C6 已实施）
 
 取代 [ADR-0001](0001-dmg-only.md)。在保持 DMG 行为与现有验收不变的前提下，加入 CGB 硬件模式。
 

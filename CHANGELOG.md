@@ -93,6 +93,10 @@
 - `cgb_sound` 加入下载脚本；7/12 单测通过（01/02/04/06/08/11/12）
 - 新增 4 条 CGB 音频单测：PCM 输出、DMG 读 0xFF、当前字节语义
 
+- C6 宿主：Web 端按卡带 header 自动选择 DMG / CGB 机型，状态栏显示机型，文件选择与拖放接受 `.gbc`
+- README / ROADMAP / COMPATIBILITY / ADR-0005 同步 CGB 完成状态
+- 新增 3 条 `detectModel` 单测
+
 ### Fixed 修复
 
 - APU 扫频：补上影子频率副本、trigger 时的溢出检查（shift = 0 不计算）、period = 0 按 8 重装、

@@ -1,0 +1,24 @@
+{
+  "name": "game-emulator-gb-js",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "packageManager": "pnpm@11.22.0",
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @gausszhou/gb-web dev",
+    "build": "pnpm -r build",
+    "preview": "pnpm --filter @gausszhou/gb-web preview",
+    "typecheck": "pnpm -r typecheck",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "fetch:gb-tests": "node scripts/fetch-gb-tests.mjs",
+    "demo:rom": "node scripts/make-demo-rom.mjs"
+  },
+  "devDependencies": {
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

@@ -82,6 +82,11 @@
 - 双速下 OAM DMA 按 CPU 周期计时，实时耗时自然减半
 - 新增 6 条双速测试：切换/切回、KEY1 读值、帧周期约 2×、DIV 计数减半、DMG STOP 不变
 
+- CGB VRAM DMA（C4）：FF51–FF55 状态机、GDMA 立即搬运 + CPU 暂停、HDMA 每 HBlank 一块、
+  取消与剩余块数、源/目标地址掩码、VBK 选中的 bank
+- FF51–FF54 改为只写（读回 0xFF），FF55 读回活动位与剩余块数
+- 新增 5 条 VDMA 测试：GDMA、HDMA、取消、源地址掩码、VBK
+
 ### Fixed 修复
 
 - APU 扫频：补上影子频率副本、trigger 时的溢出检查（shift = 0 不计算）、period = 0 按 8 重装、

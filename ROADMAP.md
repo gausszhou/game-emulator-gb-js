@@ -180,10 +180,14 @@
 - [x] **C2 CGB 色彩渲染**：瓦片属性（bank / X/Y 翻转 / 调色板 / 优先级）、8 组 BG 与 OBJ 调色板、
       OPRI、LCDC bit0 语义；cgb-acid2 逐像素通过
       > 状态：已完成。cgb-acid2 逐像素 0 差异；cgb-acid2 的 ROM 与参考图已加入下载脚本。
-- [ ] **C3 双速模式**：STOP + KEY1 切换（2050 T-cycle 延迟）、CPU 时钟域 2×、DIV / APU / PPU
+- [x] **C3 双速模式**：STOP + KEY1 切换（2050 T-cycle 延迟）、CPU 时钟域 2×、DIV / APU / PPU
       半速推进、串口快速时钟；时序单测 + mooneye 双速用例
-- [ ] **C4 HDMA / GDMA**：0xFF51–0xFF55 状态机、HBlank DMA、与 OAM DMA / VRAM 阻塞的交互；
+      > 状态：已完成。切换后 CPU 周期加倍、硬件时钟减半；OAM DMA 按 CPU 周期计时自然快一倍。
+      > 已知差异：切换暂停期间 DIV 不冻结（真机会冻结）。
+- [x] **C4 HDMA / GDMA**：0xFF51–0xFF55 状态机、HBlank DMA、与 OAM DMA / VRAM 阻塞的交互；
       合成 ROM + 公开用例
+      > 状态：已完成。GDMA 立即搬完并按 8 µs/块暂停 CPU；HDMA 每个 HBlank 搬一块，
+      > 支持取消与 VBK 交互；FF51–FF54 为只写寄存器。
 - [ ] **C5 CGB 音频细节**：PCM12 / PCM34 只读寄存器、CGB 下 wave RAM 访问语义、双速下的采样；
       cgb_sound 子集
 - [ ] **C6 宿主与文档**：`.gbc` 载入、CGB 色彩渲染、机型标识、COMPATIBILITY / README /

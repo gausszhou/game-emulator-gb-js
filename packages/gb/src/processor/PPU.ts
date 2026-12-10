@@ -82,6 +82,8 @@ export class PPU {
   private windowLine = 0;
   /** 本行背景色号（0–3），精灵的 BG 优先位要用。 */
   private readonly bgIndexLine = new Uint8Array(SCREEN_WIDTH);
+  /** 本行背景像素的 BG-to-OAM 优先位（CGB 瓦片属性 bit7）。 */
+  private readonly bgPriorityLine = new Uint8Array(SCREEN_WIDTH);
   /** 本行已被精灵占用的像素。 */
   private readonly spriteMask = new Uint8Array(SCREEN_WIDTH);
 
@@ -233,30 +235,36 @@ export class PPU {
 
   // ---------------------------------------------------------------- 合成
 
-  /** 合成一行：背景 → 窗口 → 精灵，结果写进帧缓冲的色号。 */
+  /** 合成一行：背景 → 窗口 → 精灵，结果写进帧缓冲的色号（CGB 同时写 rgbBuffer）。 */
   private renderLine(y: number): void {
     const base = y * SCREEN_WIDTH;
-    const bgEnabled = (this.lcdc & LCDC_BG_ENABLE) !== 0;
+    // CGB 的 LCDC bit0 只表示「BG 主优先级」，不再关闭 BG/窗口层
+    const masterPriority = (this.lcdc & LCDC_BG_ENABLE) !== 0;
+    const bgEnabled = this.cgbMode || masterPriority;
     const windowEnabled =
       bgEnabled && (this.lcdc & LCDC_WINDOW_ENABLE) !== 0 && y >= this.wy && this.wx <= 166;
 
     this.spriteMask.fill(0);
     this.bgIndexLine.fill(0);
+    this.bgPriorityLine.fill(0);
 
     for (let x = 0; x < SCREEN_WIDTH; x++) {
-      let colorIndex = 0;
+      let pixel = { color: 0, palette: 0, priority: false };
 
       if (bgEnabled) {
         if (windowEnabled && x + 7 >= this.wx) {
-          colorIndex = this.backgroundPixel(LCDC_WINDOW_MAP, this.windowLine, x + 7 - this.wx);
+          pixel = this.backgroundPixel(LCDC_WINDOW_MAP, this.windowLine, x + 7 - this.wx);
         } else {
-          colorIndex = this.backgroundPixel(LCDC_BG_MAP, (y + this.scy) & 0xff, (x + this.scx) & 0xff);
+          pixel = this.backgroundPixel(LCDC_BG_MAP, (y + this.scy) & 0xff, (x + this.scx) & 0xff);
         }
       }
 
-      this.bgIndexLine[x] = colorIndex;
-      this.frameBuffer[base + x] = (this.bgp >> (colorIndex * 2)) & 0x03;
-      if (this.cgbMode) this.rgbBuffer[base + x] = this.paletteColor(this.bgPalettes, 0, colorIndex);
+      this.bgIndexLine[x] = pixel.color;
+      this.bgPriorityLine[x] = pixel.priority ? 1 : 0;
+      this.frameBuffer[base + x] = (this.bgp >> (pixel.color * 2)) & 0x03;
+      if (this.cgbMode) {
+        this.rgbBuffer[base + x] = this.paletteColor(this.bgPalettes, pixel.palette, pixel.color);
+      }
     }
 
     // 窗口行计数只在窗口真正显示的行上前进
@@ -265,13 +273,34 @@ export class PPU {
     if ((this.lcdc & LCDC_OBJ_ENABLE) !== 0) this.renderSprites(y, base);
   }
 
-  /** 读一个背景 / 窗口像素的色号（0–3）。 */
-  private backgroundPixel(mapBit: number, lineY: number, x: number): number {
+  /** 读一个背景 / 窗口像素：色号、调色板号与 BG-to-OAM 优先位。 */
+  private backgroundPixel(
+    mapBit: number,
+    lineY: number,
+    x: number,
+  ): { color: number; palette: number; priority: boolean } {
     // vram 以 0x8000 为 0，所以这里用相对偏移
     const mapBase = (this.lcdc & mapBit) !== 0 ? 0x1c00 : 0x1800;
     const tileRow = (lineY >> 3) & 31;
-    const row = (lineY & 7) * 2;
-    const tileIndex = this.vram[mapBase + tileRow * 32 + ((x >> 3) & 31)];
+    const mapOffset = mapBase + tileRow * 32 + ((x >> 3) & 31);
+    const tileIndex = this.vram[mapOffset];
+
+    let palette = 0;
+    let tileBank = 0;
+    let xFlip = false;
+    let yFlip = false;
+    let priority = false;
+    if (this.cgbMode) {
+      const attributes = this.vram[0x2000 + mapOffset];
+      palette = attributes & 0x07;
+      tileBank = (attributes & 0x08) !== 0 ? 0x2000 : 0;
+      xFlip = (attributes & 0x20) !== 0;
+      yFlip = (attributes & 0x40) !== 0;
+      priority = (attributes & 0x80) !== 0;
+    }
+
+    let row = (lineY & 7) * 2;
+    if (yFlip) row = (7 - (lineY & 7)) * 2;
 
     // bit4 = 0 时图块号是有符号的，基址 0x9000（相对偏移 0x1000）
     const tileAddress =
@@ -279,10 +308,14 @@ export class PPU {
         ? tileIndex * 16
         : 0x1000 + ((tileIndex << 24) >> 24) * 16;
 
-    const bit = 7 - (x & 7);
-    const low = this.vram[tileAddress + row];
-    const high = this.vram[tileAddress + row + 1];
-    return (((high >> bit) & 1) << 1) | ((low >> bit) & 1);
+    const bit = xFlip ? x & 7 : 7 - (x & 7);
+    const low = this.vram[tileBank + tileAddress + row];
+    const high = this.vram[tileBank + tileAddress + row + 1];
+    return {
+      color: (((high >> bit) & 1) << 1) | ((low >> bit) & 1),
+      palette,
+      priority,
+    };
   }
 
   /**
@@ -298,7 +331,11 @@ export class PPU {
       if (y >= top && y < top + height) selected.push(index);
     }
 
-    selected.sort((a, b) => this.oam[a * 4 + 1] - this.oam[b * 4 + 1]);
+    // DMG 按 X 坐标排优先级；CGB 默认按 OAM 顺序（OPRI=1 时才按 X）
+    const oamOrder = this.cgbMode && this.opri === 0;
+    if (!oamOrder) selected.sort((a, b) => this.oam[a * 4 + 1] - this.oam[b * 4 + 1]);
+
+    const masterPriority = (this.lcdc & LCDC_BG_ENABLE) !== 0;
 
     for (const index of selected) {
       const top = this.oam[index * 4] - 16;
@@ -314,10 +351,13 @@ export class PPU {
         row &= 7;
       }
 
-      const address = tileIndex * 16 + row * 2;
+      // CGB 的 OAM bit3 选择精灵图块的 VRAM bank
+      const tileBank = this.cgbMode && (flags & 0x08) !== 0 ? 0x2000 : 0;
+      const address = tileBank + tileIndex * 16 + row * 2;
       const low = this.vram[address];
       const high = this.vram[address + 1];
-      const palette = (flags & 0x10) !== 0 ? this.obp1 : this.obp0;
+      const dmgPalette = (flags & 0x10) !== 0 ? this.obp1 : this.obp0;
+      const paletteIndex = this.cgbMode ? flags & 0x07 : 0;
 
       for (let px = 0; px < 8; px++) {
         const x = left + px;
@@ -327,10 +367,18 @@ export class PPU {
         const colorIndex = (((high >> bit) & 1) << 1) | ((low >> bit) & 1);
 
         if (colorIndex === 0) continue; // 色 0 透明
-        if ((flags & 0x80) !== 0 && this.bgIndexLine[x] !== 0) continue; // 躲在背景后面
 
-        this.frameBuffer[base + x] = (palette >> (colorIndex * 2)) & 0x03;
-        if (this.cgbMode) this.rgbBuffer[base + x] = this.paletteColor(this.objPalettes, 0, colorIndex);
+        if (this.cgbMode) {
+          // LCDC bit0 = 1 时，BG 瓦片属性 bit7 可以让 BG 盖住精灵
+          if (masterPriority && this.bgPriorityLine[x] !== 0 && this.bgIndexLine[x] !== 0) continue;
+          // OAM bit7：精灵藏在 BG 非 0 色后面
+          if ((flags & 0x80) !== 0 && this.bgIndexLine[x] !== 0) continue;
+          this.rgbBuffer[base + x] = this.paletteColor(this.objPalettes, paletteIndex, colorIndex);
+        } else if ((flags & 0x80) !== 0 && this.bgIndexLine[x] !== 0) {
+          continue; // DMG：躲在背景后面
+        }
+
+        this.frameBuffer[base + x] = (dmgPalette >> (colorIndex * 2)) & 0x03;
         this.spriteMask[x] = 1;
       }
     }

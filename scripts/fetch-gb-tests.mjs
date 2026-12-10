@@ -2,10 +2,9 @@
 /**
  * 下载公开测试 ROM 到 .tmp/gb-tests（不进 git）。
  *
- * 来源：c-sp/game-boy-test-roms 的固定 release。它把 blargg、dmg-acid2、
- * mooneye 等全部编译好打成一个 zip（5267 个文件、解压后 177 MB），
- * 我们只需要其中 blargg/ 与 dmg-acid2/ 下的 .gb / .png，所以这里自带一个
- * 只读中央目录的最小解压器，按路径筛选后只落盘需要的文件。
+ * 来源：
+ * - c-sp/game-boy-test-roms 的固定 release（blargg、dmg-acid2 等，打包成一个 zip）；
+ * - mattcurrie/cgb-acid2 的 release 与参考图（不在 zip 里，单独按 sha256 下载）。
  *
  * 钉死版本与 sha256，避免上游或 CDN 变动让验收基准悄悄漂移。
  * 缺这份资产时，依赖它的用例会自动 skip。
@@ -21,7 +20,7 @@ const ZIP_SHA256 = "b9a9d7a1075aa35a3d07c07c34974048672d8520dca9e07a50178f5860c3
 const DEST = ".tmp/gb-tests";
 const MANIFEST = join(DEST, ".manifest.json");
 
-/** 只解压这几组套件；cgb_sound 属于 CGB 不在范围，mooneye 在 P1 需要时再加。 */
+/** 只解压这几组套件；cgb_sound 与 mooneye 的 CGB 用例在后续里程碑再加。 */
 const WANTED_PREFIXES = [
   "blargg/cpu_instrs/",
   "blargg/instr_timing/",
@@ -32,6 +31,20 @@ const WANTED_PREFIXES = [
   "dmg-acid2/",
 ];
 const WANTED_SUFFIXES = [".gb", ".png"];
+
+/** 不在 zip 里的资产：cgb-acid2 的 ROM 与参考图（版本与 sha256 钉死）。 */
+const EXTRA_ASSETS = [
+  {
+    url: "https://github.com/mattcurrie/cgb-acid2/releases/download/v1.1/cgb-acid2.gbc",
+    path: "cgb-acid2/cgb-acid2.gbc",
+    sha256: "197fb0bcec544f0400527fc707e0a94f55435974986e6986b424ace5de81720e",
+  },
+  {
+    url: "https://raw.githubusercontent.com/mattcurrie/cgb-acid2/master/img/reference.png",
+    path: "cgb-acid2/reference.png",
+    sha256: "9ea9c262c5383353e77d715d021a0f7c5ccbe438f88082cb225756e50c4fdf01",
+  },
+];
 
 /** 找 ZIP 结尾的 End of Central Directory 记录。 */
 function findEndOfCentralDirectory(buffer) {
@@ -99,10 +112,34 @@ async function isUpToDate() {
   }
 }
 
+/** 下载单个附加资产；已存在且 sha256 一致时跳过。 */
+async function fetchAsset(asset) {
+  const target = join(DEST, asset.path);
+  try {
+    const existing = await readFile(target);
+    if (createHash("sha256").update(existing).digest("hex") === asset.sha256) return;
+  } catch {
+    // 文件不存在，继续下载
+  }
+
+  console.log(`↓ ${asset.url}`);
+  const response = await fetch(asset.url);
+  if (!response.ok) throw new Error(`下载失败：HTTP ${response.status}（${asset.url}）`);
+  const body = Buffer.from(await response.arrayBuffer());
+  const actual = createHash("sha256").update(body).digest("hex");
+  if (actual !== asset.sha256) {
+    throw new Error(`sha256 不符：期望 ${asset.sha256}，实际 ${actual}（${asset.path}）`);
+  }
+
+  await mkdir(dirname(target), { recursive: true });
+  await writeFile(target, body);
+}
+
 async function main() {
   const force = process.argv.includes("--force");
 
   if (!force && (await isUpToDate())) {
+    for (const asset of EXTRA_ASSETS) await fetchAsset(asset);
     console.log(`✓ ${DEST} 已是最新（${VERSION}），如需重下请加 --force`);
     return;
   }
@@ -130,6 +167,8 @@ async function main() {
     await mkdir(dirname(target), { recursive: true });
     await writeFile(target, extractEntry(zip, entry));
   }
+
+  for (const asset of EXTRA_ASSETS) await fetchAsset(asset);
 
   await writeFile(MANIFEST, JSON.stringify({ version: VERSION, sha256: ZIP_SHA256 }, null, 2));
   console.log(`✓ 解出 ${wanted.length} 个文件到 ${DEST}/（${VERSION}）`);

@@ -76,6 +76,8 @@
 
 ### Changed 变更
 
+- 规划 CGB 支持：ADR-0005（CGB-E 基线、双缓冲输出）与 ROADMAP 阶段 7（C0–C6）
+
 - 新增 `dmg_sound` 单测回归（5 项通过）；其余用例依赖 DIV 相位与逐周期 wave RAM 时序，记入已知差异
 - 测试 ROM 与 [retrio/gb-test-roms](https://github.com/retrio/gb-test-roms) 逐字节一致（`dmg_sound` 主 ROM md5 已核对）
 

@@ -2,7 +2,7 @@
 
 ## Status
 
-proposed
+superseded by [ADR-0005](0005-cgb-support.md)（规划中）
 
 只实现初代 Game Boy（DMG-01）的硬件行为；CGB 的 VRAM 双 bank、瓦片属性表、8 组调色板、双速模式与 HDMA 明确不做。
 

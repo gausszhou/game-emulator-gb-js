@@ -164,6 +164,32 @@
 
 ---
 
+## 阶段 7：CGB（规划中）
+
+目标：在 CGB-E 基线上运行 GBC 专用卡带，画面、双速与 HDMA 均可用；DMG 行为与现有验收不回退。
+决策见 [ADR-0005](docs/adr/0005-cgb-support.md)。
+
+- [ ] **C0 机型与总线骨架**：`GameBoy({ model })`、`0x80/0xC0` 卡带路由、CGB I/O
+      （KEY0 / KEY1 / VBK / SVBK / BCPS / BCPD / OCPS / OCPD / OPRI / PCM）、VRAM 2 bank、
+      WRAM 8 bank、0x900 启动 ROM、CGB 后置状态
+- [ ] **C1 DMG 兼容模式 + 双缓冲输出**：CGB 机型跑 DMG 卡带仍逐像素等于 dmg-acid2；
+      新增 BGR555 `rgbBuffer`，Web 端按机型选择渲染路径
+- [ ] **C2 CGB 色彩渲染**：瓦片属性（bank / X/Y 翻转 / 调色板 / 优先级）、8 组 BG 与 OBJ 调色板、
+      OPRI、LCDC bit0 语义；cgb-acid2 逐像素通过
+- [ ] **C3 双速模式**：STOP + KEY1 切换（2050 T-cycle 延迟）、CPU 时钟域 2×、DIV / APU / PPU
+      半速推进、串口快速时钟；时序单测 + mooneye 双速用例
+- [ ] **C4 HDMA / GDMA**：0xFF51–0xFF55 状态机、HBlank DMA、与 OAM DMA / VRAM 阻塞的交互；
+      合成 ROM + 公开用例
+- [ ] **C5 CGB 音频细节**：PCM12 / PCM34 只读寄存器、CGB 下 wave RAM 访问语义、双速下的采样；
+      cgb_sound 子集
+- [ ] **C6 宿主与文档**：`.gbc` 载入、CGB 色彩渲染、机型标识、COMPATIBILITY / README /
+      CONTEXT / ADR 更新
+
+**验收**：`dmg-acid2` 在 DMG 与 CGB 兼容模式下都逐像素一致；`cgb-acid2` 在 CGB 模式下逐像素一致；
+现有测试全绿且新增 CGB 用例独立成文件；双速与 HDMA 各有时序单测；`cgb_sound` 记录通过项与已知差异。
+
+---
+
 ## 里程碑总览
 
 | 里程碑 | 内容 | 状态 |
@@ -175,6 +201,7 @@
 | M4 | MBC 1/2/3/5 + 存档 | ✅ 完成 |
 | M5 | APU 音频 | ✅ 完成 |
 | M6 | 体验与工程化 | ✅ 完成 |
+| CGB | 色彩 + 双速 + HDMA（C0–C6） | 📋 规划中 |
 
 ## 决策记录
 
@@ -184,6 +211,7 @@
 | 0002 | PPU 模式逐 dot、像素逐行 |
 | 0003 | 默认跳过启动 ROM，保留可选真实镜像 |
 | 0004 | 子指令级 tick：每次内存访问推进 4 T-cycle |
+| 0005 | 支持 CGB（CGB-E 基线，完整实现） |
 
 ## 测试基础设施
 
@@ -194,7 +222,7 @@
 
 ## 已知偏差（将写入 COMPATIBILITY.md）
 
-1. 不支持 CGB：VRAM 双 bank、瓦片属性表、调色板、双速模式、HDMA 全部缺失。
+1. CGB 尚未实现（阶段 7 规划中）：VRAM 双 bank、瓦片属性表、调色板、双速模式、HDMA 目前缺失。
 2. 默认不跑启动 ROM（可自备镜像），因此没有开机 logo 与启动音。
 3. 同一扫描线内部修改 SCX/SCY 不会回写已画出的像素（逐行合成）。
 4. 无联机线：Serial（`0xFF01` / `0xFF02`）为桩，联机玩法不可用。

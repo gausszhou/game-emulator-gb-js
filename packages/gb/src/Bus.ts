@@ -62,8 +62,10 @@ export class Bus {
   /** HDMA 目标地址（0xFF53 / 0xFF54）。 */
   hdmaDest = 0;
   /** HDMA 剩余块数（0xFF55），1 块 = 16 字节。 */
-  hdmaLength = 0x800;
+  hdmaLength = 0;
   hdmaActive = false;
+  /** GDMA 期间 CPU 的剩余暂停 T-cycle。 */
+  vdmaPauseCycles = 0;
   /** PCM12 / PCM34：声道采样快照，C0 先置 0。 */
   pcm12 = 0;
   pcm34 = 0;
@@ -102,6 +104,8 @@ export class Bus {
     this.apu = apu;
     this.timer = timer;
     this.joypad = joypad;
+    // HDMA 在每行进入 HBlank 时搬一块
+    this.ppu.onHBlank = () => this.hdmaHBlank();
   }
 
   connectCPU(cpu: CPU): void {
@@ -147,8 +151,9 @@ export class Bus {
     this.speedRemainder = 0;
     this.hdmaSource = 0;
     this.hdmaDest = 0;
-    this.hdmaLength = 0x800;
+    this.hdmaLength = 0;
     this.hdmaActive = false;
+    this.vdmaPauseCycles = 0;
     this.pcm12 = 0;
     this.pcm34 = 0;
     this.io72 = 0;
@@ -452,42 +457,84 @@ export class Bus {
     return 0xf8 | this.svbk;
   }
 
+  /** FF51–FF54 只写；FF55 读回传输状态。 */
   private readHdma(address: number): number {
     if (!this.cgbMode) return 0xff;
-    switch (address) {
-      case 0xff51:
-        return this.hdmaSource >> 8;
-      case 0xff52:
-        return this.hdmaSource & 0xff;
-      case 0xff53:
-        return this.hdmaDest >> 8;
-      case 0xff54:
-        return this.hdmaDest & 0xff;
-      default:
-        return (this.hdmaActive ? 0x00 : 0x80) | ((this.hdmaLength - 1) & 0x7f);
-    }
+    if (address !== 0xff55) return 0xff;
+    return (this.hdmaActive ? 0x00 : 0x80) | ((this.hdmaLength - 1) & 0x7f);
   }
 
   private writeHdma(address: number, value: number): void {
     if (!this.cgbMode) return;
     switch (address) {
       case 0xff51:
-        this.hdmaSource = (value << 8) | (this.hdmaSource & 0xff);
+        this.hdmaSource = (value << 8) | (this.hdmaSource & 0x00ff);
         break;
       case 0xff52:
         this.hdmaSource = (this.hdmaSource & 0xff00) | (value & 0xf0);
         break;
       case 0xff53:
-        this.hdmaDest = ((value & 0x1f) << 8) | (this.hdmaDest & 0xff);
+        this.hdmaDest = ((value & 0x1f) << 8) | (this.hdmaDest & 0x00ff);
         break;
       case 0xff54:
         this.hdmaDest = (this.hdmaDest & 0xff00) | (value & 0xf0);
         break;
       default:
-        this.hdmaLength = (value & 0x7f) + 1;
-        this.hdmaActive = (value & 0x80) !== 0;
+        this.startVdma(value);
         break;
     }
+  }
+
+  /** 写 FF55：启动 GDMA / HDMA，或在 HDMA 进行中取消。 */
+  private startVdma(value: number): void {
+    // 进行中的 HDMA：写 bit7 = 0 表示取消，剩余块数保留
+    if (this.hdmaActive && (value & 0x80) === 0) {
+      this.hdmaActive = false;
+      return;
+    }
+
+    const blocks = (value & 0x7f) + 1;
+    this.hdmaLength = blocks;
+
+    if ((value & 0x80) === 0) {
+      // GDMA：一次搬完，CPU 按每块 8 µs 暂停
+      this.hdmaActive = true;
+      while (this.hdmaLength > 0) this.vdmaCopyBlock();
+      this.hdmaActive = false;
+      this.vdmaPauseCycles = blocks * (this.doubleSpeed ? 64 : 32);
+      return;
+    }
+
+    this.hdmaActive = true;
+    // HBlank 中启动立即搬一块；LCD 关闭时也先搬一块
+    if (this.ppu.mode === 0 || !this.ppu.lcdEnabled) this.vdmaCopyBlock();
+  }
+
+  /** PPU 进入 HBlank 时调用：搬一块（16 字节）。 */
+  private hdmaHBlank(): void {
+    if (!this.hdmaActive || !this.ppu.lcdEnabled) return;
+    this.vdmaCopyBlock();
+  }
+
+  /** 搬一块 16 字节；目标超出 0x9FFF 时中止。 */
+  private vdmaCopyBlock(): void {
+    if (this.hdmaLength === 0) return;
+    if (this.hdmaDest > 0x1ff0) {
+      this.hdmaActive = false;
+      return;
+    }
+
+    const source = this.hdmaSource & 0xfff0;
+    const dest = 0x8000 + (this.hdmaDest & 0x1ff0);
+    for (let index = 0; index < 16; index++) {
+      // 数据写入拷贝时 VBK 选中的 bank
+      this.ppu.writeVram(dest + index - 0x8000, this.peek(source + index));
+    }
+
+    this.hdmaSource = (this.hdmaSource + 16) & 0xffff;
+    this.hdmaDest += 16;
+    this.hdmaLength -= 1;
+    if (this.hdmaLength === 0) this.hdmaActive = false;
   }
 
   /**

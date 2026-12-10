@@ -156,6 +156,14 @@ export class CPU {
       return this.bus.cycles - start;
     }
 
+    // GDMA：传输期间 CPU 暂停（每块 8 µs）
+    if (this.bus.vdmaPauseCycles > 0) {
+      const cycles = Math.min(4, this.bus.vdmaPauseCycles);
+      this.bus.vdmaPauseCycles -= cycles;
+      this.bus.tick(cycles);
+      return this.bus.cycles - start;
+    }
+
     // 双速切换：STOP 之后 CPU 暂停 2050 M-cycle，期间不执行指令
     if (this.bus.speedSwitchCycles > 0) {
       const cycles = Math.min(4, this.bus.speedSwitchCycles);

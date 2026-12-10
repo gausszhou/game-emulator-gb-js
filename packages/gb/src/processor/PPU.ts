@@ -74,6 +74,8 @@ export class PPU {
 
   /** 由 GameBoy 接到 Bus.requestInterrupt。 */
   onInterrupt: (bit: number) => void = () => {};
+  /** 每行进入 HBlank 时的回调（HDMA 用）。 */
+  onHBlank: (() => void) | null = null;
 
   /** 一帧画完（LY 从 153 绕回 0）时置位；runFrame 用它同步。 */
   frameReady = false;
@@ -204,7 +206,10 @@ export class PPU {
     this.stat = (this.stat & ~0x03) | mode;
 
     // 每行进入 HBlank 时合成这一行的像素（此时该行的 VRAM 读取已经结束）
-    if (mode === 0) this.renderLine(this.ly);
+    if (mode === 0) {
+      this.renderLine(this.ly);
+      this.onHBlank?.();
+    }
 
     this.refreshStatSignal();
   }

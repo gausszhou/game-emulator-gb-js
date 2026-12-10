@@ -184,17 +184,17 @@ describe("CGB 其它寄存器", () => {
     expect(dmg.bus.read(0xff4d)).toBe(0xff);
   });
 
-  it("HDMA 源/目标寄存器可读写", () => {
+  it("HDMA 源/目标寄存器只写，读回 0xFF", () => {
     const gameBoy = cgbMachine(0xc0);
     const bus = gameBoy.bus;
     bus.write(0xff51, 0x12);
     bus.write(0xff52, 0x30);
     bus.write(0xff53, 0x02);
     bus.write(0xff54, 0x40);
-    expect(bus.read(0xff51)).toBe(0x12);
-    expect(bus.read(0xff52)).toBe(0x30);
-    expect(bus.read(0xff53)).toBe(0x02);
-    expect(bus.read(0xff54)).toBe(0x40);
+    expect(bus.read(0xff51)).toBe(0xff);
+    expect(bus.read(0xff52)).toBe(0xff);
+    expect(bus.read(0xff53)).toBe(0xff);
+    expect(bus.read(0xff54)).toBe(0xff);
   });
 
   it("PCM12 / PCM34 在 CGB 模式下只读", () => {

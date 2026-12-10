@@ -62,7 +62,11 @@
 - 合成 ROM helper `buildRom()`（header + 校验和）与 39 条单元测试
 - `scripts/fetch-gb-tests.mjs`：按固定版本与 sha256 下载 c-sp 测试 ROM 包，只解压需要的套件
 - CI：类型检查 + 测试 + 构建；GitHub Pages 自动部署
-- 文档：README、ROADMAP、COMPATIBILITY、Hardware、Glossary、CONTEXT 与 ADR-0001 ～ 0004
+- 文档：README、ROADMAP、COMPATIBILITY、Hardware、Glossary、CONTEXT 与 ADR-0001 ～ 0005
+- CGB 骨架（C0）：`GameBoy({ model })` 机型选择、`0x80/0xC0` 卡带路由、CGB 后置状态
+- CGB I/O：KEY0 / KEY1 / VBK / SVBK / BCPS / BCPD / OCPS / OCPD / OPRI / HDMA 寄存器 / PCM12 / PCM34
+- CGB 内存：VRAM 2 bank（`0xFF4F`）、WRAM 8 bank（`0xFF70`，含回显镜像）、0x900 字节启动 ROM
+- 新增 21 条 CGB 单测：机型路由、bank 隔离、调色板读写、启动 ROM 映射与后置寄存器
 
 ### Fixed 修复
 

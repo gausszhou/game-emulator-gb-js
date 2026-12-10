@@ -12,7 +12,7 @@
 
 基础架构、模块划分和文档。
 
-- [x] 范围与验收决策：只做 DMG；验收 = blargg 三件套 + dmg-acid2（ADR-0001）
+- [x] 范围与验收决策：先只做 DMG；验收 = blargg 三件套 + dmg-acid2（ADR-0001，CGB 由 ADR-0005 扩展）
 - [x] 术语表 `CONTEXT.md`、ADR-0001 ～ ADR-0004
 - [x] pnpm workspace 初始化：根 `package.json`、`pnpm-workspace.yaml`（catalog）、`tsconfig.base.json`、`vitest.config.ts`
 - [x] `packages/gb`（`@gausszhou/gb`）：无头核心，tsconfig **不含 DOM lib**
@@ -169,9 +169,10 @@
 目标：在 CGB-E 基线上运行 GBC 专用卡带，画面、双速与 HDMA 均可用；DMG 行为与现有验收不回退。
 决策见 [ADR-0005](docs/adr/0005-cgb-support.md)。
 
-- [ ] **C0 机型与总线骨架**：`GameBoy({ model })`、`0x80/0xC0` 卡带路由、CGB I/O
+- [x] **C0 机型与总线骨架**：`GameBoy({ model })`、`0x80/0xC0` 卡带路由、CGB I/O
       （KEY0 / KEY1 / VBK / SVBK / BCPS / BCPD / OCPS / OCPD / OPRI / PCM）、VRAM 2 bank、
       WRAM 8 bank、0x900 启动 ROM、CGB 后置状态
+      > 状态：已完成。新增 21 条 CGB 单测（机型路由、bank 切换、调色板、启动 ROM、后置状态）。
 - [ ] **C1 DMG 兼容模式 + 双缓冲输出**：CGB 机型跑 DMG 卡带仍逐像素等于 dmg-acid2；
       新增 BGR555 `rgbBuffer`，Web 端按机型选择渲染路径
 - [ ] **C2 CGB 色彩渲染**：瓦片属性（bank / X/Y 翻转 / 调色板 / 优先级）、8 组 BG 与 OBJ 调色板、

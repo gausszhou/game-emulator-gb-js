@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Game Boy">
+  <!-- 机身：深一档的描边，保证在浅色标签栏上也有轮廓 -->
+  <rect x="3" y="4" width="58" height="56" rx="13" fill="#dcd5c8" stroke="#8a8072" stroke-width="2" />
+
+  <!-- 屏幕：深色边框 + 绿屏 -->
+  <rect x="9.5" y="10" width="45" height="27" rx="3.5" fill="#3a3a3a" />
+  <rect x="12.5" y="13" width="39" height="21" rx="1.5" fill="#9bbc0f" />
+
+  <!-- 十字键 -->
+  <rect x="17.5" y="38.5" width="6" height="13" rx="1.6" fill="#2b2b27" />
+  <rect x="14" y="42" width="13" height="6" rx="1.6" fill="#2b2b27" />
+
+  <!-- A / B -->
+  <circle cx="41" cy="50" r="5" fill="#b03a6b" />
+  <circle cx="50.5" cy="43.5" r="5" fill="#b03a6b" />
+</svg>

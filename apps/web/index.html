@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#1a1512" />
+    <title>Game Boy Emulator</title>
+  </head>
+  <body>
+    <main id="app">
+      <!-- DMG 机身 -->
+      <section class="dmg" aria-label="Game Boy 机身">
+        <header class="dmg__header">
+          <span class="dmg__logo">Nintendo <strong>GAME BOY</strong></span>
+          <span class="led" data-led aria-live="polite"></span>
+        </header>
+
+        <div class="dmg__bezel">
+          <div class="dmg__screen" data-screen>
+            <!-- canvas 由 Screen 插入到最前面，覆层压在画面之上 -->
+            <div class="dmg__idle" data-idle>
+              <p class="dmg__idle-title" data-idle-title>INSERT CARTRIDGE</p>
+              <p class="dmg__idle-hint" data-idle-hint>拖入 .gb 文件，或点击下方卡带槽</p>
+            </div>
+            <div class="dmg__scanlines" aria-hidden="true"></div>
+          </div>
+          <p class="dmg__caption">DOT MATRIX WITH STEREO SOUND</p>
+        </div>
+
+        <div class="dmg__controls">
+          <div class="dpad" aria-label="方向键">
+            <button class="dpad__btn dpad__btn--up" data-key="up" type="button" aria-label="上">▲</button>
+            <button class="dpad__btn dpad__btn--left" data-key="left" type="button" aria-label="左">◀</button>
+            <span class="dpad__center" aria-hidden="true"></span>
+            <button class="dpad__btn dpad__btn--right" data-key="right" type="button" aria-label="右">▶</button>
+            <button class="dpad__btn dpad__btn--down" data-key="down" type="button" aria-label="下">▼</button>
+          </div>
+
+          <div class="ab" aria-label="动作键">
+            <button class="ab__btn" data-key="b" type="button"><span>B</span></button>
+            <button class="ab__btn" data-key="a" type="button"><span>A</span></button>
+          </div>
+        </div>
+
+        <div class="dmg__meta">
+          <button class="pill" data-key="select" type="button">SELECT</button>
+          <button class="pill" data-key="start" type="button">START</button>
+        </div>
+
+        <div class="dmg__speaker" aria-hidden="true">
+          <span></span><span></span><span></span><span></span><span></span><span></span>
+        </div>
+      </section>
+
+      <!-- 卡带槽与电源 -->
+      <section class="deck" aria-label="卡带与电源">
+        <label class="slot" for="picker" data-slot>
+          <span class="slot__title">CARTRIDGE SLOT</span>
+          <span class="slot__hint">点击选择 / 拖放 .gb</span>
+        </label>
+
+        <div class="deck__actions">
+          <button class="btn" type="button" data-demo>试玩演示</button>
+          <button class="btn btn--power" type="button" data-power>POWER</button>
+          <button class="btn" type="button" data-reset disabled>RESET</button>
+          <label class="btn btn--toggle">
+            <input type="checkbox" data-sound checked />
+            <span>SOUND</span>
+          </label>
+        </div>
+
+        <p class="status" data-status role="status">等待插入卡带</p>
+        <p class="keys">↑ ↓ ← → · Z = A · X = B · Enter = START · Shift = SELECT</p>
+
+        <input id="picker" class="picker" type="file" accept=".gb,.gbc" />
+      </section>
+    </main>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

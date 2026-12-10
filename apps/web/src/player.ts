@@ -1,0 +1,79 @@
+import type { GameBoy } from "@gausszhou/gb";
+import type { Audio } from "./audio";
+import type { Screen } from "./screen";
+
+/** DMG 帧率：4194304 Hz ÷ 70224 T-cycle ≈ 59.7275 fps。 */
+export const FRAME_MS = 1000 / (4194304 / 70224);
+
+/** 标签页切回来时的最大补偿量，避免一次跑上百帧。 */
+const MAX_CATCH_UP_MS = 100;
+
+/**
+ * 播放器：把无头的 `@gausszhou/gb` 接到浏览器上。
+ *
+ * 用时间累加器驱动固定步长，屏幕刷新率是 60Hz 还是 144Hz 都不会让游戏变速。
+ */
+export class Player {
+  /** 模拟中抛错时的回调（例如遇到尚未实现的指令）。 */
+  onError: ((error: unknown) => void) | null = null;
+
+  private readonly gameBoy: GameBoy;
+  private readonly screen: Screen;
+  private readonly audio: Audio | null;
+  private rafId = 0;
+  private running = false;
+  private lastTime = 0;
+  private accumulator = 0;
+
+  constructor(gameBoy: GameBoy, screen: Screen, audio: Audio | null = null) {
+    this.gameBoy = gameBoy;
+    this.screen = screen;
+    this.audio = audio;
+  }
+
+  get isRunning(): boolean {
+    return this.running;
+  }
+
+  start(): void {
+    if (this.running) return;
+    this.running = true;
+    this.lastTime = performance.now();
+    this.accumulator = 0;
+    this.rafId = requestAnimationFrame(this.loop);
+  }
+
+  stop(): void {
+    this.running = false;
+    cancelAnimationFrame(this.rafId);
+  }
+
+  /** 取走这一帧生成的采样；没有音频时也要取走，避免缓冲堆积。 */
+  private feedAudio(): void {
+    const samples = this.gameBoy.apu.drainSamples();
+    if (samples.length > 0) this.audio?.push(samples);
+  }
+
+  private readonly loop = (now: number): void => {
+    if (!this.running) return;
+
+    const delta = Math.min(now - this.lastTime, MAX_CATCH_UP_MS);
+    this.lastTime = now;
+    this.accumulator += delta;
+
+    while (this.accumulator >= FRAME_MS) {
+      try {
+        this.gameBoy.runFrame();
+      } catch (error) {
+        this.running = false;
+        this.onError?.(error);
+        return;
+      }
+      this.accumulator -= FRAME_MS;
+    }
+
+    this.screen.render(this.gameBoy.frameBuffer);
+    this.feedAudio();
+    this.rafId = requestAnimationFrame(this.loop);
+  };
+}

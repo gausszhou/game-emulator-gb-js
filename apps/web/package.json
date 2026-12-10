@@ -1,0 +1,22 @@
+{
+  "name": "@gausszhou/gb-web",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Game Boy 模拟器的浏览器宿主：DMG 外壳、Canvas 渲染、键盘与音频",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "build:pages": "vite build --mode pages"
+  },
+  "dependencies": {
+    "@gausszhou/gb": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  }
+}

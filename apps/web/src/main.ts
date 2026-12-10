@@ -3,6 +3,7 @@ import { BUTTON, GameBoy } from "@gausszhou/gb";
 import { Audio } from "./audio";
 import { bindKeyboard } from "./input";
 import { Player } from "./player";
+import { detectModel } from "./model";
 import { loadSave, storeSave } from "./save-store";
 import { Screen } from "./screen";
 
@@ -12,12 +13,28 @@ function requireElement<T extends Element>(selector: string): T {
   return element;
 }
 
-const gameBoy = new GameBoy();
+let gameBoy = new GameBoy();
 const audio = new Audio();
 const screen = new Screen(requireElement("[data-screen]"));
-const player = new Player(gameBoy, screen, audio);
 
-bindKeyboard(gameBoy.joypad);
+/** 创建播放器并接上错误 / 统计回调（换机型时整体重建）。 */
+function createPlayer(machine: GameBoy): Player {
+  const next = new Player(machine, screen, audio);
+  next.onError = (error) => {
+    next.stop();
+    powered = false;
+    screen.clear();
+    syncUi();
+    setStatus(error instanceof Error ? error.message : String(error), true);
+  };
+  next.onStats = ({ fps, speed }) => {
+    fpsLine.textContent = `${fps.toFixed(0)} FPS · ${speed}×`;
+  };
+  return next;
+}
+
+let player = createPlayer(gameBoy);
+let unbindKeyboard = bindKeyboard(gameBoy.joypad);
 
 const led = requireElement("[data-led]");
 const idle = requireElement<HTMLElement>("[data-idle]");
@@ -119,7 +136,7 @@ function syncUi(): void {
   idle.hidden = powered;
   if (!powered) {
     idleTitle.textContent = cartridge ? "NO SIGNAL" : "INSERT CARTRIDGE";
-    idleHint.textContent = cartridge ? "按 POWER 开机" : "拖入 .gb 文件，或点击下方卡带槽";
+    idleHint.textContent = cartridge ? "按 POWER 开机" : "拖入 .gb / .gbc 文件，或点击下方卡带槽";
   }
 
   if (!cartridge) {
@@ -130,7 +147,7 @@ function syncUi(): void {
     const header = gameBoy.cartridge?.header;
     const title = header?.title ? ` · ${header.title}` : "";
     setStatus(
-      `${cartridge.name} · ${(cartridge.bytes.byteLength / 1024).toFixed(1)} KB${title}`,
+      `${cartridge.name} · ${(cartridge.bytes.byteLength / 1024).toFixed(1)} KB${title} · ${gameBoy.model.toUpperCase()}`,
     );
   }
 }
@@ -222,6 +239,16 @@ function insertBytes(name: string, bytes: Uint8Array): void {
   try {
     stopSaveLoop();
     player.stop();
+
+    // 0xC0 卡带需要 CGB 机型；其余继续用 DMG（0x80 在 DMG 上以兼容模式运行）
+    const model = detectModel(bytes);
+    if (model !== gameBoy.model) {
+      unbindKeyboard();
+      gameBoy = new GameBoy({ model });
+      player = createPlayer(gameBoy);
+      unbindKeyboard = bindKeyboard(gameBoy.joypad);
+    }
+
     gameBoy.loadROM(bytes);
     cartridge = { name, bytes };
     restoreSave();
@@ -254,15 +281,6 @@ function loadDemo(): void {
   void loadFromUrl(`${import.meta.env.BASE_URL}demo.gb`, "demo.gb");
 }
 
-// 模拟中遇到尚未实现的指令：停机并把错误显示出来，而不是静默卡住
-player.onError = (error) => {
-  player.stop();
-  powered = false;
-  screen.clear();
-  syncUi();
-  setStatus(error instanceof Error ? error.message : String(error), true);
-};
-
 demoButton.addEventListener("click", loadDemo);
 
 powerButton.addEventListener("click", () => {
@@ -282,10 +300,6 @@ savPicker.addEventListener("change", () => {
   if (file) void importSave(file);
   savPicker.value = "";
 });
-
-player.onStats = ({ fps, speed }) => {
-  fpsLine.textContent = `${fps.toFixed(0)} FPS · ${speed}×`;
-};
 
 soundInput.addEventListener("change", () => {
   audio.muted = !soundInput.checked;
